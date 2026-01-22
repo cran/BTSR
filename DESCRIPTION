@@ -1,8 +1,8 @@
 Type: Package
 Package: BTSR
 Title: Bounded Time Series Regression
-Version: 1.0.0
-Date: 2025-06-18
+Version: 1.0.1
+Date: 2026-01-22
 Authors@R: c(
     person(c("Taiane", "Schaedler"), "Prass", , "taianeprass@gmail.com", role = c("aut", "cre", "com"),
            comment = c(ORCID = "0000-0003-3136-909X")),
@@ -47,8 +47,8 @@ RdMacros: Rdpack
 Copyright: see file COPYRIGHTS
 Encoding: UTF-8
 NeedsCompilation: yes
-RoxygenNote: 7.3.2
-Packaged: 2025-06-18 14:52:40 UTC; Taiane
+RoxygenNote: 7.3.3
+Packaged: 2026-01-22 20:06:15 UTC; Taiane
 Author: Taiane Schaedler Prass [aut, cre, com] (ORCID:
     <https://orcid.org/0000-0003-3136-909X>),
   Guilherme Pumi [ctb, aut] (ORCID:
@@ -69,4 +69,4 @@ Author: Taiane Schaedler Prass [aut, cre, com] (ORCID:
   D.E. Shaw [ctb] (Original minim subroutine),
   Robert W.M. Wedderburn [ctb] (Amendments to minim subroutine)
 Repository: CRAN
-Date/Publication: 2025-06-18 15:10:02 UTC
+Date/Publication: 2026-01-22 20:30:02 UTC

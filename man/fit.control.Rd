@@ -27,7 +27,7 @@ components
 
 \item{\code{maxit}}{The maximum number of iterations. Defaults is \code{1000}.}
 
-\item{\code{iprint}}{The frequency of reports if \code{control$trace} is positive.
+\item{\code{iprint}}{The frequency of reports (if positive).
 Defaults is -1 (no report).
 \itemize{
 \item For \code{"L-BFGS-B"} method:

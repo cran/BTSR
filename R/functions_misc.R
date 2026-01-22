@@ -229,7 +229,7 @@ link.btsr <- function(link = "linear") {
 #'
 #'   \item{`maxit`}{The maximum number of iterations. Defaults is `1000`.}
 #'
-#'   \item{`iprint`}{The frequency of reports if `control$trace` is positive.
+#'   \item{`iprint`}{The frequency of reports (if positive).
 #'   Defaults is -1 (no report).
 #'   \itemize{
 #'    \item For `"L-BFGS-B"` method:
@@ -835,7 +835,7 @@ coefs.start <- function(
 #'  the number of estimated coefficients.
 #'
 #'  \item `vcov`: a \eqn{k \times k}{k \times k} matrix of (unscaled)
-#'  covariances. The inverse ov the information matrix.
+#'  covariances. The inverse of the information matrix.
 #'
 #'  \item `loglik`: the sum of the log-likelihood values (\eqn{L})
 #'

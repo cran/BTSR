@@ -1,3 +1,9 @@
+### 1.0.1 (January-2026)
+* Minor Revision
+  -  Fixed the signal of `Ed2llk_ul` for Unit-Lindley distribution	
+	-  Fixed a constant in `Ed2llk_uw` for Unit-Weibull distribution
+	
+
 ### 1.0.0 (June-2025)
 
 * Minor changes

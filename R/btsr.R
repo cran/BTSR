@@ -19,7 +19,6 @@
 #'  \item Support for both short-memory and long-memory models.
 #'  \item Flexible link functions and error scales.
 #' }
-
 #' @template section_mathematical_notation
 #' @template section_btsr_structure
 #'

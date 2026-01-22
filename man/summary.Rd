@@ -63,7 +63,7 @@ where \eqn{e_i} is the \eqn{i}-th residual.
 the number of estimated coefficients.
 
 \item \code{vcov}: a \eqn{k \times k}{k \times k} matrix of (unscaled)
-covariances. The inverse ov the information matrix.
+covariances. The inverse of the information matrix.
 
 \item \code{loglik}: the sum of the log-likelihood values (\eqn{L})
 
