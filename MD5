@@ -1,4 +1,4 @@
-f4fe773131dd0d9a1c9ffe0ebe713e74 *DESCRIPTION
+6e9a9fe4df108de7c4ccb35d6318350f *DESCRIPTION
 fdb3e0a57a2616633207927d6df314b4 *NAMESPACE
 af21acc3d0d0a7c3210eb67a6bd8698a *R/arguments.R
 d67945b1ffd8ee4d04f171fdd75b8604 *R/barc.R
@@ -14,9 +14,9 @@ c16cffe53f59d47e9b99895b43861f47 *R/defaults.R
 1c955c905900b6a5420a2b0157bce6b4 *R/functions_misc.R
 62a8e03ef07d8289f4daae32caa09a3c *R/help.R
 d7ee78e7b0f5d2a34c160a53b1cc3df6 *R/zzz.R
-011e5cfa36f12629805775a1a1efafa8 *build/partial.rdb
+25a13bd29afaebc1e99ca2ef6cd70878 *build/partial.rdb
 0a3929971ba2e505830cb39e0076eb0d *inst/Licence.txt
-7c37210a128d9c51da4b3c84024980f7 *inst/NEWS.md
+1eba85d8927f00ba88f694f9162e5ddd *inst/NEWS.md
 7aec2fd5183a7c7aa05180bc89a45a8a *inst/README.md
 90e9c029ac6efc53b8e9d6521c7c764a *inst/REFERENCES.bib
 a5fc69a4e3dc0bd4dbf7cae3997b7266 *inst/copyright.R
@@ -45,7 +45,7 @@ b40ec98075d5a0db367f895addcd8bef *man/fit.control.Rd
 ecef25c5d42fe6fdcd133506da4dd25a *man/summary.Rd
 91ddef42cb3d39e9f20be9a398d074f5 *src/00_lbfgsb.f90
 4c8bbc695bb59d348e403ea46f5f4b89 *src/00_lib_utils.f90
-a987badebd6e40fabddd18de7656e659 *src/01_distrib.f90
+e1bd404af0b0fef1ee44f5953f5dd58c *src/01_distrib.f90
 c7c643ba3ce871d6264d0e8895db5ffa *src/02_main.f90
 7efa5a37ff2bbd56530a9767a531995d *src/03_Nelder.f90
 92558f7ade028585e828c5f868ee97d4 *src/03_alloc.f90

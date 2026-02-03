@@ -1,9 +1,12 @@
+### 1.0.2 (February-2026)
+* Minor Revision
+  -  Fixed the expression of `Ed2llk_matsu` for Matsuoka distribution	
+	
 ### 1.0.1 (January-2026)
 * Minor Revision
   -  Fixed the signal of `Ed2llk_ul` for Unit-Lindley distribution	
 	-  Fixed a constant in `Ed2llk_uw` for Unit-Weibull distribution
 	
-
 ### 1.0.0 (June-2025)
 
 * Minor changes
@@ -34,7 +37,6 @@
   - Added a robust covariance calculation method that falls back to the outer 
     product of gradients if Hessian calculation fails.
 
-
 ### 0.1.5 (2023-09-23)
 
 * Minor Revision
@@ -47,7 +49,6 @@
 * Fixed the ``not yet implemented: derived type components with non default 
   lower bounds'' message due to mag01 component in 01_RNG.f90 file and changed 
   subroutines that use this component accordingly.
-
 
 ### 0.1.4 (2023-01-19)
 
@@ -73,7 +74,6 @@
 * Minor fix
 
 * We have added the file src/BTSR_init.c 
-
 
 ### 0.1.2 (2022-11-16)
 
