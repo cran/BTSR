@@ -57,7 +57,7 @@ subroutine linkR(link, par, n, ind, x, gx, dlink)
 end subroutine linkR
 
 subroutine simbtsr(code, length, order, ts, xreg1, xreg2, tstart, xstart, link, lconfig,  &
-     np, pdist, xregar, alpha, beta, phi, theta, d, rev)
+     np, pdist, xregar, alpha, beta, ar, ma, d, lambda, rev)
   use base
   !---------------------------------------------------------------------
   !  Interface for R
@@ -83,50 +83,50 @@ subroutine simbtsr(code, length, order, ts, xreg1, xreg2, tstart, xstart, link, 
   !  xregar  : indicates if xreg must be included in the AR recursion
   !  alpha   : a vector of size 2 with the intercept for each part
   !  beta    : a matrix with 2 rows (regressors' coefficients)
-  !  phi     : a matrix with 2 rows (AR coefficients)
-  !  theta   : a matrix with 2 rows (MA coefficients)
+  !  ar      : a matrix with 2 rows (AR coefficients)
+  !  ma      : a matrix with 2 rows (MA coefficients)
   !  d       : a vector of size 2 with the long memory parameter
+  !  lambda  : a vector of size 2 with the tempering parameter
   !  rev     : flag to return error code
   !---------------------------------------------------------------------
   ! Implemented by Taiane S. Prass - PPGEst / UFRGS
   ! February, 2024 - Porto Alegre
   !
-  ! Last update: February, 2025
+  ! February, 2025
   !  - simplified the imput using matrices for order and the time series
   !  - added the rng type to eliminate interfaces
+  !
+  ! Last revision: April, 2026
+  !   - added the tempering parameter to the model
   !---------------------------------------------------------------------
   implicit none
   integer  :: code
-  integer, target  :: length(2), np
-  integer, pointer :: n, burn
+  integer  :: length(2), np
   integer  :: order(2,4)
   integer  :: link(8), xregar(2)
   integer  :: rev
   real(dp) :: ts(sum(length), 8)
-  real(dp) :: pdist(np), alpha(2), d(2)
+  real(dp) :: pdist(np), alpha(2), d(2), lambda(2)
   real(dp) :: lconfig(8, 4), tstart(3)
   real(dp) :: xstart(2, maxval([1, order(:,1)]))
   real(dp) :: beta(2, maxval([1, order(:,1)]))
-  real(dp) :: phi(2, maxval([1, order(:,2)]))
-  real(dp) :: theta(2, maxval([1, order(:,3)]))
+  real(dp) :: ar(2, maxval([1, order(:,2)]))
+  real(dp) :: ma(2, maxval([1, order(:,3)]))
   real(dp) :: xreg1(sum(length), max(1, order(1,1)))
   real(dp) :: xreg2(sum(length), max(1, order(2,1)))
   type(argsDist) :: rdist
 
-  burn => length(1)
-  n    => length(2)
-
   ! Initialize the argsModel object
   call rdist%init(current_models(code))  ! Set the model
 
-  call sim_model(rdist, n, burn, np, pdist, onlymu(code), order,  xregar, alpha, beta, &
-       phi, theta, d, link, lconfig, xreg1, xreg2, xstart, tstart, ts, rev)
+  call sim_model(rdist, length(2), length(1), np, pdist, onlymu(code), order,  xregar, alpha, beta, &
+       ar, ma, d, lambda, link, lconfig, xreg1, xreg2, xstart, tstart, ts, rev)
   return
 end subroutine simbtsr
 
 subroutine extractbtsr(code, length, order, ts, xreg1, xreg2, tstart, xstart, xnew1, xnew2,  &
      forecast, link, lconfig, npar, par, xregar, nfix, alpha, flagsb, beta, flagsar, &
-     phi, flagsma, theta, d, np, pdist, extras, sll, U, K, nd, Dg, T, E, h, ierr)
+     ar, flagsma, ma, d, lambda, np, pdist, extras, sll, U, K, nd, Dg, T, E, h, ierr)
   use base
   !-----------------------------------------------------------------------------
   !
@@ -159,11 +159,12 @@ subroutine extractbtsr(code, length, order, ts, xreg1, xreg2, tstart, xstart, xn
   !  alpha  : a vector of size 2 with the intercept for each part
   !  flagsb : the lags of beta that must be fixed
   !  beta   : a matrix with 2 rows (regressors' coefficients)
-  !  flagsar: the lags of phi that must be fixed
-  !  phi    : a matrix with 2 rows (AR coefficients)
-  !  flagsma: the lags of theta that must be fixed
-  !  theta  : a matrix with 2 rows (MA coefficients)
+  !  flagsar: the lags of ar that must be fixed
+  !  ar    : a matrix with 2 rows (AR coefficients)
+  !  flagsma: the lags of ma that must be fixed
+  !  ma  : a matrix with 2 rows (MA coefficients)
   !  d      : a vector of size 2 with the long memory parameter
+  !  lambda : a vector of size 2 with the tempering parameter
   !  np     : number of parameters in pdist
   !  pdist  : nuisance parameters to the conditional distribution
   !  extras  : a vector containing
@@ -185,10 +186,13 @@ subroutine extractbtsr(code, length, order, ts, xreg1, xreg2, tstart, xstart, xn
   ! Implemented by Taiane S. Prass - PPGEst / UFRGS
   ! April, 2024 - Porto Alegre
   !
-  ! Last update: March, 2025
+  ! March, 2025
   !  - simplified the imput using matrices for order and the time series
   !  - added the rng type to eliminate interfaces
   !  - added ierr
+  !
+  ! Last revision: April, 2026
+  !   - added the tempering parameter to the model
   !---------------------------------------------------------------------
   implicit none
   ! time series
@@ -203,14 +207,15 @@ subroutine extractbtsr(code, length, order, ts, xreg1, xreg2, tstart, xstart, xn
   real(dp) :: xnew2(max(1, length(2)), max(1, order(2, 1)))
   real(dp) :: forecast(max(1, length(2)), 5)
   ! parameters
-  integer  :: np, npar(2), xregar(2), nfix(2, 5)
+  integer  :: np, npar(2), xregar(2), nfix(2, 6)
   integer  :: flagsb(2, maxval([1, nfix(:, 2)]))
   integer  :: flagsar(2, maxval([1, nfix(:, 3)]))
   integer  :: flagsma(2, maxval([1, nfix(:, 4)]))
   real(dp) :: par(sum(npar)), alpha(2), d(2), pdist(np)
+  real(dp) :: lambda(2)
   real(dp) :: beta(2, maxval([1, nfix(:, 2)]))
-  real(dp) :: phi(2, maxval([1, nfix(:, 3)]))
-  real(dp) :: theta(2, maxval([1, nfix(:, 4)]))
+  real(dp) :: ar(2, maxval([1, nfix(:, 3)]))
+  real(dp) :: ma(2, maxval([1, nfix(:, 4)]))
   ! likelihood
   integer  :: extras(5)
   real(dp) :: sll, U(max(1, sum(npar) * extras(3)))
@@ -238,8 +243,8 @@ subroutine extractbtsr(code, length, order, ts, xreg1, xreg2, tstart, xstart, xn
 
   ! allocating matrices and vectors and setting variables fixed values
   call get_model(model, length(1), order, ts(:,1), ts(:,2:3), xreg1, xreg2, tstart(1:2),  &
-       xstart, link, lconfig, 0, npar, par, xregar, nfix, alpha, flagsb, beta, flagsar, phi, &
-       flagsma, theta, d, extras(1:4), .true., ierr)
+       xstart, link, lconfig, 0, npar, par, xregar, nfix, alpha, flagsb, beta, flagsar, ar, &
+       flagsma, ma, d, lambda, extras(1:4), .true., ierr)
 
   ! Summary
   call final_model(model, sum(npar), par, length, ts(:,4:10), order(:,1), xnew1, xnew2, &
@@ -249,7 +254,8 @@ end subroutine extractbtsr
 
 subroutine optimbtsr(method, code, length, order, ts, xreg1, xreg2, tstart, xstart, xnew1, xnew2, &
      forecast, link, lconfig, npar, par, nbd, bounds, xregar, nfix, alpha, flagsb, beta, flagsar, &
-     phi, flagsma, theta, d, np, pdist, extras, sll, U, K, nd, Dg, T, E, h, cf1, nc2, cf2, neval, conv)
+     ar, flagsma, ma, d, lambda, np, pdist, extras, sll, U, K, nd, Dg, T, E, h, cf1, nc2, cf2, &
+     neval, conv)
   use base
   implicit none
   !--------------------------------------------
@@ -259,6 +265,10 @@ subroutine optimbtsr(method, code, length, order, ts, xreg1, xreg2, tstart, xsta
   ! conv = 0 FOR SUCCESSFUL TERMINATION
   !      = 1 IF MAXIMUM NO. OF FUNCTION EVALUATIONS EXCEEDED
   !      = 2 IF NOP < 1 .or. STOPCR <= 0
+  !
+  !
+  ! Last revision: April, 2026
+  !   - added the tempering parameter to the model
   !---------------------------------------------
   ! time series
   integer  :: method, code, nd
@@ -272,14 +282,15 @@ subroutine optimbtsr(method, code, length, order, ts, xreg1, xreg2, tstart, xsta
   real(dp) :: xnew2(max(1, length(2)), max(1, order(2, 1)))
   real(dp) :: forecast(max(1, length(2)), 5)
   ! parameters
-  integer  :: np, npar(2), nfix(2,5), xregar(2)
+  integer  :: np, npar(2), nfix(2,6), xregar(2)
   integer  :: flagsb(2, maxval([1, nfix(:, 2)]))
   integer  :: flagsar(2, maxval([1, nfix(:, 3)]))
   integer  :: flagsma(2, maxval([1, nfix(:, 4)]))
   real(dp) :: par(sum(npar)), alpha(2), d(2), pdist(np)
+  real(dp) :: lambda(2)
   real(dp) :: beta(2, maxval([1, nfix(:, 2)]))
-  real(dp) :: phi(2, maxval([1, nfix(:, 3)]))
-  real(dp) :: theta(2, maxval([1, nfix(:, 4)]))
+  real(dp) :: ar(2, maxval([1, nfix(:, 3)]))
+  real(dp) :: ma(2, maxval([1, nfix(:, 4)]))
   ! optimization
   integer  :: extras(5), nbd(sum(npar))
   integer  :: cf1(2), neval, conv, nc2
@@ -328,8 +339,8 @@ subroutine optimbtsr(method, code, length, order, ts, xreg1, xreg2, tstart, xsta
   ! allocating matrices and vectors and setting variables fixed values
   ! score vector related matrices will not be allocated at this point
   call get_model(model, length(1), order, ts(:,1), ts(:,2:3), xreg1, xreg2, tstart(1:2),  &
-       xstart, link, lconfig, 0, npar, par, xregar, nfix, alpha, flagsb, beta, flagsar, phi, &
-       flagsma, theta, d, extr, .true., conv)
+       xstart, link, lconfig, 0, npar, par, xregar, nfix, alpha, flagsb, beta, flagsar, ar, &
+       flagsma, ma, d, lambda, extr, .true., conv)
   if(conv > 0) return
 
   ! Optimization subroutine
@@ -344,7 +355,7 @@ end subroutine optimbtsr
 
 subroutine predictbtsr(length, order, ts, xreg1, xreg2, xnew1, xnew2, forecast, &
      link, lconfig, npar, par,  xregar, nfix, alpha, flagsb, fvbeta, flagsar, fvar, &
-     flagsma, fvma, d)
+     flagsma, fvma, d, lambda)
   !-----------------------------------------------------------------------------------------
   !
   !  Subroutine used for prediction.
@@ -356,11 +367,14 @@ subroutine predictbtsr(length, order, ts, xreg1, xreg2, xnew1, xnew2, forecast, 
   ! February, 2024
   !   - removed nu and fixnu
   !   - removed ylower and yupper and added lconfig
-  ! Last revision: February, 2025
+  ! February, 2025
   !   - renamed gy to g12y
+  !
+  ! Last revision: April, 2026
+  !   - added the tempering parameter to the model
   use base
   implicit none
-  integer  :: length(2), link(8), order(2,4), nfix(2,5)
+  integer  :: length(2), link(8), order(2,4), nfix(2,6)
   integer  :: npar(2), xregar(2)
   integer  :: flagsb(2, maxval([1, nfix(:, 2)]))
   integer  :: flagsar(2, maxval([1, nfix(:, 3)]))
@@ -372,7 +386,7 @@ subroutine predictbtsr(length, order, ts, xreg1, xreg2, xnew1, xnew2, forecast, 
   real(dp) :: xnew2(max(1, length(2)), max(1, order(2, 1)))
   real(dp) :: forecast(max(1, length(2)), 5)
   real(dp) :: lconfig(8, 4)
-  real(dp) :: par(sum(npar)), alpha(2), d(2)
+  real(dp) :: par(sum(npar)), alpha(2), d(2), lambda(2)
   real(dp) :: fvbeta(2, maxval([1, nfix(:, 2)]))
   real(dp) :: fvar(2, maxval([1, nfix(:, 3)]))
   real(dp) :: fvma(2, maxval([1, nfix(:, 4)]))
@@ -395,7 +409,7 @@ subroutine predictbtsr(length, order, ts, xreg1, xreg2, xnew1, xnew2, forecast, 
   ! allocating matrices and vectors and setting variables fixed values
   call get_model(model, length(1), order, ts(:,1), ts(:,2:3), xreg1, xreg2, [0.d0, 0.d0],  &
        xstart, link, lconfig, 0, npar, par, xregar, nfix, alpha, flagsb, fvbeta, flagsar, fvar, &
-       flagsma, fvma, d, [0,0,0,0], .false., ierr)
+       flagsma, fvma, d, lambda, [0,0,0,0], .false., ierr)
 
   ! setting the values of eta1 and error (from 1 to n)
   model%cts(1)%et = ts(:,4)   ! e1t

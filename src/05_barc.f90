@@ -87,7 +87,7 @@ contains
     !             Parameter Initialization
     !
     ! Uses the subroutine from base module to allocate
-    ! alpha, beta and phi. Allocates thetaT and u0
+    ! alpha, beta and ar. Allocates theta and u0
     !
     !---------------------------------------------------------
     ! Last revision: May, 2024
@@ -97,17 +97,17 @@ contains
     real(dp), intent(in) :: par(sum(model%pt%npar))
     integer  :: n1, n2
 
-    ! setting the values of alpha, beta and phi
+    ! setting the values of alpha, beta and ar
     call start_par(par, model, 1)
 
     ! setting the initial values theta_T and u0 (if needed)
     n1 = model%pt(1)%alpha%fit + model%pt(1)%beta%fit + model%pt(1)%ar%fit
     n2 = n1
 
-    ! ThetaT
+    ! theta
     n1 = n2 + 1
-    n2 = n2 + model%pt(1)%thetaT%fit
-    if (n2 >= n1) model%pt(1)%thetaT%cf = par(n1:n2)
+    n2 = n2 + model%pt(1)%theta%fit
+    if (n2 >= n1) model%pt(1)%theta%cf = par(n1:n2)
 
     ! u0
     n1 = n2 + 1
@@ -161,8 +161,8 @@ contains
 
     do t = 2, model%n
        ! T**{t - 1}(u0)
-       model%cts(1)%orbit(t) = map_T(model%cts(1)%orbit(t - 1), model%pt(1)%thetaT%length, &
-            model%pt(1)%thetaT%cf, model%pt(1)%map)
+       model%cts(1)%orbit(t) = map_T(model%cts(1)%orbit(t - 1), model%pt(1)%theta%length, &
+            model%pt(1)%theta%cf, model%pt(1)%map)
        ! eta + h(T**{t - 1}(u0))
        model%cts(1)%eta(t) = model%cts(1)%eta(t) + linkfun(model%cts(1)%orbit(t), model%pt(1)%linkh)
        ! mut = g**{-1}(eta_t)
@@ -222,7 +222,7 @@ contains
     Ts(0) = model%cts(1)%orbit(model%n)
     do t = 1, nnew
        ! etahat = a + x * b + h(T^{t - 1}(u0))
-       Ts(t) = map_T(Ts(t - 1), model%pt(1)%thetaT%length, model%pt(1)%thetaT%cf, model%pt(1)%map)
+       Ts(t) = map_T(Ts(t - 1), model%pt(1)%theta%length, model%pt(1)%theta%cf, model%pt(1)%map)
        etahat(t) =  model%pt(1)%alpha%cf(1) + XB(model%n + t) + linkfun(Ts(t), model%pt(1)%linkh)
        ! etahat = a + x * b + h(T^{t - 1}(u0)) + AR
        do i = 1, model%pt(1)%ar%length   ! if p < 1 ignores the loop
@@ -274,7 +274,7 @@ contains
     logical,  intent(in)    :: full
     ! dummy
     real(dp) :: xreg2(n, max(1, order(2, 1)))
-    integer :: nfixx(2, 5), oorder(2, 4)
+    integer :: nfixx(2, 6), oorder(2, 4)
 
     if(full) then
        call model%argsD%init(current_models(1))  ! Set the model
@@ -282,13 +282,13 @@ contains
 
     oorder = order
     oorder(:,3:4) = 0 ! ma order and inf
-    nfixx = nfix
-    nfixx(:, 5) = 1   ! set d as fixed and equals to zero.
+    nfixx(:, 1:5) = nfix
+    nfixx(:, 5:6) = 1   ! set d and lambda as fixed and equals to zero.
 
     ! set some dummy arguments and call the main function
-    call get_model(model, n, oorder, y, gy, xreg, xreg2, [ystart, 0.d0, 0.d0], xstart, &
+    call get_model(model, n, oorder, y, gy, xreg, xreg2, [ystart, 0.d0], xstart, &
          link(1:8), lconfig(1:8,:), 1, npar, par, xregar, nfixx, alpha, flagsb, fvbeta, &
-         flagsar, fvar, flagst, [0.d0, 0.d0], [0.d0, 0.d0], extras, full, ierr)
+         flagsar, fvar, flagst, [0.d0, 0.d0], [0.d0, 0.d0], [0.d0, 0.d0], extras, full, ierr)
 
     ! chaotic map
     model%pt(1)%map = map
@@ -303,8 +303,9 @@ contains
     call safe_allocate(model%cts(1)%orbit, n)
 
     ! theta_T and u0
-    call allocate_parvec(model%pt(1)%thetaT, order(1,3), nfix(1,4), flagst, fvtheta)
+    call allocate_parvec(model%pt(1)%theta, order(1,3), nfix(1,4), flagst, fvtheta)
     call allocate_parvec(model%pt(1)%u0, 1, nfix(1,5), [1], [u0])
+    ! alpha, beta, phi, theta (map), u0
     model%pt(1)%npar = model%pt(1)%npar + order(1,3) + 1 - sum(nfix(1,4:5))
     if (model%pt(1)%npar > 0) model%pt(1)%skip = 0
 
@@ -470,7 +471,7 @@ contains
 end module barc
 
 subroutine simbarc(length, order, ts, xreg, ystart, xstart, link, lconfig, map, &
-     xregar, alpha, beta, phi, theta, u0,  rev)
+     xregar, alpha, beta, ar, theta, u0,  rev)
   use barc
   !---------------------------------------------------------------------
   !
@@ -487,7 +488,7 @@ subroutine simbarc(length, order, ts, xreg, ystart, xstart, link, lconfig, map, 
   real(dp) :: ystart, xstart(max(1, order(1)))
   real(dp) :: lconfig(4, 4)
   real(dp) :: alpha(2), beta(max(1, order(1))), u0
-  real(dp) :: phi(max(1, order(2))), theta(max(1, order(3)))
+  real(dp) :: ar(max(1, order(2))), theta(max(1, order(3)))
   real(dp) :: g12y(sum(length)), xb(sum(length))
   integer  ::  t, i, ierr
   integer, pointer :: nreg, p, r
@@ -526,7 +527,7 @@ subroutine simbarc(length, order, ts, xreg, ystart, xstart, link, lconfig, map, 
   end if
 
   ! check for AR component
-  if (p == 0) phi = 0.d0
+  if (p == 0) ar = 0.d0
 
   ! initializing variables in the model
   yt    = 0.d0
@@ -554,7 +555,7 @@ subroutine simbarc(length, order, ts, xreg, ystart, xstart, link, lconfig, map, 
   ! t = 1
   Tt(1) = u0
   eta(1) = alpha(1) + sum(xreg(1, :) * beta) + &
-       (g12ytemp - xbtemp) * sum(phi) + linkfun(Tt(1), argsL(4))
+       (g12ytemp - xbtemp) * sum(ar) + linkfun(Tt(1), argsL(4))
   ! compute: mu(t) = g11^{-1}(eta(t)) and check the bounds
   mu(1) = linkinv(eta(1), argsL(1))
   call make_shift(mu(1), lconfig(1, 1), lconfig(1, 2), 1, rev, .true.)
@@ -595,7 +596,7 @@ subroutine simbarc(length, order, ts, xreg, ystart, xstart, link, lconfig, map, 
            ! check if xreg is used in AR recursion
            if (xar) xbtemp = xb(t-i)
         end if
-        eta(t) = eta(t) + (g12ytemp - xbtemp) * phi(i)
+        eta(t) = eta(t) + (g12ytemp - xbtemp) * ar(i)
      end do
      eta(t)  = eta(t) +  linkfun(Tt(t), argsL(4))
 
@@ -634,7 +635,7 @@ end subroutine simbarc
 
 subroutine extractbarc(length, order, ts, xreg, ystart, xstart, &
      xnew, forecast, link, lconfig, map, npar, par, xregar, nfix, alpha, &
-     flagsb, beta, flagsar, phi, flagst, theta, u0, extras, sll, U, K, ierr)
+     flagsb, beta, flagsar, ar, flagst, theta, u0, extras, sll, U, K, ierr)
   use barc
   implicit none
   ! time series
@@ -653,7 +654,7 @@ subroutine extractbarc(length, order, ts, xreg, ystart, xstart, &
   integer  :: flagst(2, maxval([1, nfix(:, 4)]))
   real(dp) :: par(sum(npar)), alpha(2), u0
   real(dp) :: beta(2, maxval([1, nfix(:, 2)]))
-  real(dp) :: phi(2, maxval([1, nfix(:, 3)]))
+  real(dp) :: ar(2, maxval([1, nfix(:, 3)]))
   real(dp) :: theta(2, maxval([1, nfix(:, 4)]))
   ! likelihood
   integer  :: extras(5)
@@ -667,7 +668,7 @@ subroutine extractbarc(length, order, ts, xreg, ystart, xstart, &
   ! allocating matrices and vectors and setting variables fixed values
   call get_model_barc(model, length(1), order, ts(:,1), ts(:,2:3), xreg, ystart, xstart, &
        link, lconfig, map, npar, par, xregar,  nfix, alpha, flagsb, beta, &
-       flagsar, phi, flagst, theta, u0, extras(1:4), .true., ierr)
+       flagsar, ar, flagst, theta, u0, extras(1:4), .true., ierr)
 
   ! changed the order because we are using the numerical hessian
   K = 0.d0
@@ -695,7 +696,7 @@ end subroutine extractbarc
 
 subroutine optimbarc(method, length, order, ts, xreg, ystart, xstart, xnew, forecast, &
      link, lconfig, map, npar, par, nbd, bounds, xregar, nfix, alpha, flagsb, beta, flagsar, &
-     phi, flagst, theta, u0, extras, sll, U, K, cf1, nc2, cf2, neval, conv)
+     ar, flagst, theta, u0, extras, sll, U, K, cf1, nc2, cf2, neval, conv)
   use barc
   implicit none
   ! time series
@@ -713,7 +714,7 @@ subroutine optimbarc(method, length, order, ts, xreg, ystart, xstart, xnew, fore
   integer  :: flagst(2, maxval([1, nfix(:, 4)]))
   real(dp) :: par(sum(npar)), alpha(2), u0
   real(dp) :: beta(2, maxval([1, nfix(:, 2)]))
-  real(dp) :: phi(2, maxval([1, nfix(:, 3)]))
+  real(dp) :: ar(2, maxval([1, nfix(:, 3)]))
   real(dp) :: theta(2, maxval([1, nfix(:, 4)]))
   ! optimization
   !--------------------------------------------
@@ -750,7 +751,7 @@ subroutine optimbarc(method, length, order, ts, xreg, ystart, xstart, xnew, fore
   ! allocating matrices and vectors and setting variables fixed values
   call get_model_barc(model, length(1), order, ts(:,1), ts(:,2:3), xreg, ystart, xstart, &
        link, lconfig, map, npar, par, xregar, nfix, alpha, flagsb, beta, &
-       flagsar, phi, flagst, theta, u0, extr, .true., conv)
+       flagsar, ar, flagst, theta, u0, extr, .true., conv)
 
   ! Optimization subroutine
   call optim%optim(loglik, model, sum(npar), par, nbd, bounds, sll, U, cf, nc2, cf2, neval, conv)

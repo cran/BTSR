@@ -48,6 +48,8 @@ coefficients.
 \item \eqn{d}: Fractional differencing parameter, controlling long-memory
 behavior.
 
+\item \eqn{\lambda}: Tempering parameter.
+
 \item \eqn{e_{1t}, e_{2t}}: Error terms for each part of the model (see the
 model definition for details).
 }
@@ -116,10 +118,10 @@ relation
 \deqn{
   \theta_i(z) = \sum_{k = 0}^{q_i} \theta_{ik}z^k
   \quad \text{and} \quad
-  (1-L)^{-d_i}\theta_i(z) = \sum_{k = 0}^\infty c_{ik}z^k, \quad i \in \{1,2\}.
+  (1-e^{-\lambda_i}z)^{-d_i}\theta_i(z) = \sum_{k = 0}^\infty c_{ik}z^k, \quad i \in \{1,2\}.
 }
-In particular, if \eqn{d_i = 0}, then \eqn{c_{ik} = \theta_{ik}}, for \eqn{k
-= 1, \dots, q_i}.
+where \eqn{\lambda_i} is the threshold parameter. In particular, if \eqn{\lambda_i = d_i = 0},
+then \eqn{c_{ik} = \theta_{ik}}, for \eqn{k = 1, \dots, q_i}.
 }
 }
 
@@ -154,9 +156,11 @@ plot(y2, type = "l")
 
 \insertRef{pumi2025ul}{BTSR}
 
-\insertRef{pumi2025matsu}{BTSR}
+\insertRef{pumi2026matsu}{BTSR}
 
 \insertRef{prass2025}{BTSR}
+
+\insertRef{pumi2026artfima}{BTSR}
 }
 \seealso{
 For detailed examples and usage instructions, see the documentation for

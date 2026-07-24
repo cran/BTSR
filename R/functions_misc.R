@@ -296,7 +296,13 @@ fit.control <- function(control = list()) {
   return(con)
 }
 
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#***********************************************************************
+# Version 1.0.0:
+#  - updated to include part 2
+#
+# Version 1.1.0:
+#  - added the tempered argument
+#***********************************************************************
 #' @title Initial values for coefficients
 #'
 #' @description
@@ -329,9 +335,11 @@ fit.control <- function(control = list()) {
 #'  D\boldsymbol{\gamma} + \boldsymbol{\epsilon}} via `lm.fit`.
 #'
 #'  MA coefficients \eqn{\boldsymbol{\theta}} are initialized to zero (though
-#'  small non-zero values may help with optimization stability)
+#'  small non-zero values may help with optimization stability).
 #'
-#'  The long-memory parameter \eqn{d} starts at 0.01 when estimated
+#'  The long-memory parameter \eqn{d} starts at 0.01 when estimated.
+#'
+#'  The tempering parameter \eqn{\lambda} starts at 0 when estimated.
 #'
 #'  For BARC models:
 #'  \itemize{
@@ -370,6 +378,8 @@ fit.control <- function(control = list()) {
 #'     \eqn{\boldsymbol{\theta}} to zero.
 #'
 #'    \item The long-memory parameter \eqn{d} starts at 0.01 when estimated.
+#'
+#'    \item The tempering parameter \eqn{\lambda} starts at 0 when estimated.
 #'   }
 #' }
 #'
@@ -393,6 +403,13 @@ fit.control <- function(control = list()) {
 #'   model (either as a fixed or non-fixed parameter). In the new format, if
 #'   only one value is provided the code assumes that the same option is valid
 #'   for both parts of the model. Default is `d = FALSE`.
+#'
+#' @param tempered a length 1 (legacy format) or 2 (new format) logical vector
+#'   indicating whether the threshold parameter \eqn{\lambda} is presented in the
+#'   model (either as a fixed or non-fixed parameter). In the new format, if
+#'   only one value is provided the code assumes that the same option is valid
+#'   for both parts of the model. Default is `tempered = FALSE`. Setting
+#'   `d = FALSE` overrides `tempered = TRUE`.
 #'
 #' @param lags optional; specification of which lags to include in the model.
 #'   For one dimensional coefficients, the lag is obviously always 1 and can
@@ -477,6 +494,7 @@ fit.control <- function(control = list()) {
 #' \item{theta}{ for BARC models, the parameter associate to the map function.
 #'  For any other model, the MA coefficients.}
 #' \item{d}{ the long memory parameter.}
+#' \item{lambda}{ the threshold parameter.}
 #' \item{nu}{ distribution related parameter (usually, the precision).}
 #' \item{u0}{ for BARC models, the initial value of the iterated map.}
 #'
@@ -503,10 +521,12 @@ fit.control <- function(control = list()) {
 #' @export
 coefs.start <- function(
     model, yt, y.start = NULL, y.lower = 0, y.upper = 1,
-    xreg = NULL, p = 0, q = 0, d = FALSE, map = .default.map.barc,
+    xreg = NULL, p = 0, q = 0, d = FALSE, tempered = FALSE,
+    map = .default.map.barc,
     lags = NULL, fixed.values = NULL, fixed.lags = NULL,
     linkg = "linear", configs.linkg = NULL) {
-  # check BARC defaults
+  # set the flag for BARC models
+  # if TRUE, check BARC defaults
   is.barc <- model == "BARC"
   if (is.barc && is.null(map)) {
     map <- .default.map.barc
@@ -515,18 +535,19 @@ coefs.start <- function(
     ))
   }
 
+  # sample size
   n <- length(yt)
-  # If y.lower or y.upper is missing, use the default values
+
+  # get the default values for the corresponding model
   defaults <- .get.model.settings(model = model)
-  if (defaults$model != "KARFIMA" || is.null(y.lower)) {
-    y.lower <- defaults$lconfig["g12", 1]
-  }
-  if (defaults$model != "KARFIMA" || is.null(y.upper)) {
-    y.upper <- defaults$lconfig["g12", 2]
-  }
+
+  # If y.lower or y.upper is missing, use the default values
+  if (is.null(y.lower)) y.lower <- defaults$lconfig["g12", 1]
+  if (is.null(y.upper)) y.upper <- defaults$lconfig["g12", 2]
 
   # for compatibility with the old structure:
   #   - checking the structure and converting to the new format
+  #     list(part1 = list(), part2 = list())
   lags <- .check.coefs.defaults(
     model = model, object = lags, type = "lags"
   )
@@ -544,32 +565,48 @@ coefs.start <- function(
   if (length(p) == 1) p <- c(p, p)
   if (length(q) == 1) q <- c(q, q)
   if (length(d) == 1) d <- c(d, d)
+  if (length(tempered) == 1) tempered <- c(tempered, tempered)
+  tempered <- tempered & d
 
   # checking the the format of the link.
   # Setting default values if necessary
   if (is.barc) {
-    allow.any <- TRUE
+    allow.any <- c(TRUE, TRUE)
   } else {
+    # cannot use any link unless alpha is the only parameter
+    # no need to check lambda since it only exists when d = TRUE
     allow.any <- apply(
-      cbind(nreg = nreg, p = p, q = q), 1, function(x) sum(x) == 0
+      cbind(nreg = nreg, p = p, q = q, d = as.integer(d)),
+      1,
+      function(x) sum(x) == 0
     )
   }
-  temp <- .check.link(
-    model = model,
-    link = list(
-      linkg = linkg,
-      configs.linkg = configs.linkg, escale = NULL
-    ),
-    lk.default = list(
-      linkg = defaults$linkg,
-      configs.linkg = list(
-        ctt = defaults$lconfig[, "ctt"], power = defaults$lconfig[, "power"]
-      )
-    ),
-    allow.any = allow.any
-  )
-  linkg <- temp$link
-  configs.linkg <- temp$configs
+
+  # skip when the arguments where already processed
+  if(is.null(configs.linkg$checked)){
+    temp <- .check.link(
+      model = model,
+      # link is the user provided links
+      link = list(
+        linkg = linkg,
+        configs.linkg = configs.linkg,
+        error.scale = NULL
+      ),
+      # lk.defaults has the default links to be used for each model
+      lk.default = list(
+        linkg = defaults$linkg,
+        configs.linkg = list(
+          ctt = as.list(defaults$lconfig[, "ctt"]),
+          power = as.list(defaults$lconfig[, "power"])
+        )
+      ),
+      # flag to identify if any link can be used
+      allow.any = allow.any
+    )
+    linkg <- temp$link
+    configs.linkg <- temp$configs
+    configs.linkg$checked <- TRUE
+  }
 
   if (is.null(y.start)) y.start <- .get.link.starting.values(linkg$g12)
 
@@ -596,18 +633,21 @@ coefs.start <- function(
   )
   # if g11 = g12 skip creating g12
   if (check) {
-    g2y <- g1y
     g12 <- g11
+    g2y <- g1y
   } else {
     linktemp2 <- link.btsr(link = linkg$g12)
     g12 <- linktemp2$linkfun
     g2y <- g12(yt, configs.linkg = .update.cf("g12"))
   }
 
-  # starting values for alpha, phi and beta.
-  # Using the coefficients of the regression
-  #  g(Y) = a + Xb + Gc
-  # where G is the matrix with lagged values of g(Y)
+  # Compute starting values for part 1 (alpha, phi, and beta)
+  # using Ordinary Least Squares (OLS / MQO).
+  # We fit the auxiliary linear regression:
+  #   g_11(Y_t) = alpha + X_t * beta + G_t * phi + error
+  # where G_t is the matrix of lagged transformed responses g_12(Y_{t-k}).
+
+  #  (a) Build the matrices X and G
   X <- matrix(1, nrow = n)
   nreg1 <- nreg[1]
   if (nreg1 > 0) {
@@ -648,14 +688,16 @@ coefs.start <- function(
     g1y <- g1y[-c(1:w)]
   }
 
+  # (b) fit the model using MQO
   fit <- lm.fit(x = X, y = g1y)
   mqo <- c(fit$coefficients, use.names = FALSE)
   mqo[is.na(mqo)] <- 0
   k <- length(mqo)
 
-  # initializing the parameter values
-  start <- list()
 
+  # (c) extract the coefficients
+  #   - alpha: only if a fixed value for alpha was not provided
+  start <- list()
   a <- as.integer(is.null(fixed.values$part1$alpha))
   if (a == 1) {
     start$alpha <- mqo[1]
@@ -664,10 +706,15 @@ coefs.start <- function(
     k <- k - 1
   }
 
+  #   - beta: only if regressors were provided
   if (nreg1 > 0) start$beta <- mqo[(a + 1):(a + nreg1)]
 
+  #   - phi: only if p > 0 and not all phi are fixed
+  #     (p1 = size of non-fixed lags)
   if (p1 > 0) start$phi <- mqo[(a + nreg1 + 1):k]
 
+  #   - theta: only if q > 0 and not all theta are fixed
+  #     (q1 = size of non-fixed lags)
   q1 <- max(
     q[1] - max(length(fixed.values$part1$theta), length(fixed.lags$part1$theta)),
     length(lags$part1$theta)
@@ -680,30 +727,38 @@ coefs.start <- function(
     }
   }
 
+  #   - d and lambda
+  #    (if d = FALSE, lambda is not present in the model)
   if (d[1] == TRUE) {
     if (is.null(fixed.values$part1$d)) start$d <- 0.01
+    if (tempered[1]) {
+      if (is.null(fixed.values$part1$lambda)) start$lambda <- 0.0
+    }
   }
 
+  #   - u0: BARC only
   if (is.barc && is.null(fixed.values$part1$u0)) {
     start$u0 <- .default.u0.barc
   }
 
-  if (endsWith(model, "V")) start <- list(part1 = start)
+  # if the model is not time varying, nu will be added to start
+  # otherwise, set start as a list with part1 and part2
+  is.V <- endsWith(model, "V")
+  if (is.V) start <- list(part1 = start)
+
+  # if part2 is fixed and nu is provided return
+  #  - part2$alpha must contain the fixed value of nu.
+  need.nu <- is.null(fixed.values$part2$alpha)
+  if (!is.V && !need.nu) return(start)
 
   #
   #  Starting values for part 2:
   #
 
-  nu <- NULL
-  npar2 <- nreg[2] + p[2] + q[2] + is.null(fixed.values$part2$alpha)
-
-  # if part2 is fixed and nu is provided return
-  if (npar2 == 0) {
-    return(start)
-  }
-
-  # part2 is not fixed or nu is not provided
-  if (is.null(fixed.values$part2$alpha)) {
+  # If nu (precision/dispersion parameter) is not fixed, we estimate
+  # its starting value using the residuals from the OLS fit above.
+  # The calculation is based on method-of-moments variance matching.
+  if (need.nu) {
     n1 <- length(g1y)
     mu <- fitted(fit)
     mu <- linktemp1$linkinv(mu, configs.linkg = .update.cf("g11"))
@@ -727,7 +782,7 @@ coefs.start <- function(
     )
 
     # if nu is fixed, add the initial value to the list and return
-    if (!endsWith(model, "V")) {
+    if (!is.V) {
       start$nu <- nu
       return(start)
     }
@@ -778,12 +833,19 @@ coefs.start <- function(
 
   if (d[2] == TRUE) {
     if (is.null(fixed.values$part2$d)) start$part2$d <- 0.01
+    if (tempered[2]) {
+      if (is.null(fixed.values$part2$lambda)) start$part2$lambda <- 0.0
+    }
   }
 
   return(start)
 }
 
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#***********************************************************************
+# Version 1.0.0:
+#  - added the robust and outer options
+#  - improved the output
+#***********************************************************************
 #' @title Summary Method of class BTSR
 #'
 #' @description \code{summary} method for class \code{"btsr"}.
@@ -973,7 +1035,10 @@ print.btsr <- function(x, digits = max(3L, getOption("digits") - 3L), ...) {
 }
 
 
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#***********************************************************************
+# Version 1.0.0:
+#  - improved the output
+#***********************************************************************
 # Internal function for printing the summary
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 #' @rdname summary
@@ -1133,11 +1198,22 @@ BTSR.model.defaults <- function(model) {
   invisible(tables)
 }
 
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# internal function.
-# Not supposed to be called by the user.
-# Extracts the exact arguments (args) from "..." (mc)
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#***********************************************************************
+# Version 1.0.0:
+#  - added this function
+#***********************************************************************
+#' @title Extract arguments from a list
+#'
+#' @description Internal function to build a named list by extracting
+#'   specific arguments from a given list (`mc`). If an expected argument
+#'   is missing, its value is set to `NULL` in the returned list.
+#'
+#' @param mc A list containing arguments (typically captured from `...` via `list(...)`).
+#' @param args A character vector of argument names to extract.
+#'
+#' @return A named list containing the extracted arguments, or `NULL` for missing ones.
+#' @keywords internal
+#' @noRd
 .build.list <- function(mc, args) {
   configs <- lapply(args, function(name) {
     if (exists(name, where = mc)) {
@@ -1150,11 +1226,32 @@ BTSR.model.defaults <- function(model) {
   return(configs)
 }
 
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# internal function.
-# Not supposed to be called by the user.
-# Check if two links are the equal
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#***********************************************************************
+# Version 1.0.0:
+#  - added this function
+#***********************************************************************
+#' @title Compare two link functions
+#'
+#' @description Internal function to check if two link functions and their parameters
+#'   are identical. It is used in `coefs.start` to avoid redundant computations by reusing
+#'   already evaluated link functions (e.g., using `g11` as `g12`, or `g21` as `g22`
+#'   if they are equal).
+#'
+#' @param link A list containing character strings with the link function names
+#'   (e.g., `list(g11 = "linear")`).
+#' @param configs.linkg A nested list of configurations for the links. The outer list
+#'   contains the parameters (e.g., `power`, `ctt`), and the inner lists are named by
+#'   the link keys (`g11`, `g12`, etc.).
+#' @param key1 A character string representing the first link key
+#'   (e.g., `"g11"` or `"g21"`).
+#' @param key2 A character string representing the second link key
+#'   (e.g., `"g12"` or `"g22"`).
+#'
+#' @return A logical value: `TRUE` if both link functions and their configurations are
+#'   exactly equal, `FALSE` otherwise.
+#'
+#' @keywords internal
+#' @noRd
 .compare.link <- function(link, configs.linkg, key1, key2) {
   check <- link[[key1]] == link[[key2]]
   keys <- names(configs.linkg)
@@ -1162,15 +1259,27 @@ BTSR.model.defaults <- function(model) {
     return(check)
   }
   for (key in keys) {
+    if(key == "checked") next
     check <- check && configs.linkg[[key]][[key1]] == configs.linkg[[key]][[key2]]
   }
   return(check)
 }
 
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# Internal function.
-# Convert some values to pass to FORTRAN.
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#***********************************************************************
+# Version 1.0.0:
+#  - added this function
+#***********************************************************************
+#' @title Update optimization control list
+#' @description Internal function to set default values and convert optimization parameters
+#'   into the specific format and integer codes required by the FORTRAN subroutines.
+#'
+#' @param control A list of control parameters for the optimization algorithm
+#'   (e.g., `method`, `maxit`, `factr`, `stopcr`).
+#'
+#' @return An updated list with appropriate integer codes (`method.code`) and constants
+#'   (`control2`) appended for the chosen optimization method.
+#' @keywords internal
+#' @noRd
 .update.control <- function(control) {
   # set default values
   control <- fit.control(control)
@@ -1186,7 +1295,7 @@ BTSR.model.defaults <- function(model) {
     ))
   )
 
-  # vector of constants
+  # vector of constants (depends on the method)
   if (method == "l") {
     control$control2 <- c(factr = control$factr, pgtol = control$pgtol)
   } else {
@@ -1196,11 +1305,26 @@ BTSR.model.defaults <- function(model) {
   return(control)
 }
 
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# Internal function.
-# Used to print information about the selected model
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-.print.call <- function(model, p, q, d, nreg) {
+#***********************************************************************
+# Version 1.1.0:
+#  - added the tempered parameter
+#***********************************************************************
+#' @title Format model information string
+#'
+#' @description Internal function to generate a descriptive string of the
+#'   fitted model based on its parameters.
+#'
+#' @param model A character string specifying the model (e.g., `"BARC"`).
+#' @param p An integer vector for the AR order(s).
+#' @param q An integer vector for the MA order(s).
+#' @param d A logical vector indicating the presence of long memory parameters.
+#' @param tempered A logical vector indicating if the process is tempered.
+#' @param nreg An integer vector indicating the number of regressors.
+#'
+#' @return A formatted character string describing the model structure.
+#' @keywords internal
+#' @noRd
+.print.call <- function(model, p, q, d, tempered, nreg) {
   if (model == "BARC") {
     if (sum(nreg) > 0) {
       model <- "BARCX"
@@ -1222,20 +1346,40 @@ BTSR.model.defaults <- function(model) {
   # ARMA-type model, ignore d
   if (any(endsWith(model, c("ARMA", "ARMAV")))) {
     dname <- NULL
+    lname <- NULL
   } else {
     dname <- sapply(d, function(x) ifelse(x, ",d", ",0"))
+    if(any(tempered)){
+      lname <- sapply(tempered, function(x) ifelse(x, ",\u03bb", ",0"))
+    } else lname = NULL
   }
 
   msg <- model
   # ARMAX/ARFIMAX-type model
   if (sum(nreg) > 0) msg <- paste0(msg, "X")
 
-  msg <- paste0(msg, "(", p[1], dname[1], ",", q[1], ")")
-  if (endsWith(model, "V")) msg <- paste0(msg, "x(", p[2], dname[2], ",", q[2], ")")
+  msg <- paste0(msg, "(", p[1], dname[1], lname[1], ",", q[1], ")")
+  if (endsWith(model, "V")) {
+    msg <- paste0(msg, "x(", p[2], dname[2], lname[2], ",", q[2], ")")
+  }
   msg <- paste0(msg, " model")
   return(msg)
 }
 
+#***********************************************************************
+# Version 1.0.0:
+#  - added this function
+#***********************************************************************
+#' @title Print link functions
+#'
+#' @description Internal function to format and print the link functions
+#'   for single or two-part models.
+#'
+#' @param link A character vector or matrix containing the link names.
+#'
+#' @return `NULL` (invisibly). Called for its side effect of printing.
+#' @keywords internal
+#' @noRd
 .print.link <- function(link) {
   if (!is.matrix(link)) {
     # For single part
@@ -1272,11 +1416,26 @@ BTSR.model.defaults <- function(model) {
   }
 }
 
-
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# Internal function.
-# Compute the covariance matrix
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#***********************************************************************
+# Version 1.0.0:
+#  - added this function
+#***********************************************************************
+#' @title Compute covariance matrix
+#'
+#' @description Internal function to compute the covariance matrix, allowing
+#'   for robust or outer-product approximations.
+#'
+#' @param robust Logical; if `TRUE`, computes the robust (sandwich)
+#'   covariance matrix.
+#' @param outer Logical; if `TRUE`, computes the covariance matrix using
+#'   the outer product of the gradient.
+#' @param infoMatrix The information matrix.
+#' @param gradient The gradient matrix/vector.
+#'
+#' @return A list containing `cov` (the covariance matrix) and `type`
+#'   (a string describing the estimation method).
+#' @keywords internal
+#' @noRd
 .cov.matrix <- function(robust, outer, infoMatrix, gradient) {
   # check for null arguments
   minfo <- is.null(infoMatrix)
@@ -1315,8 +1474,8 @@ BTSR.model.defaults <- function(model) {
     )
 
     G <- t(gradient) %*% gradient
-    cov.matrix <- try(solve(G))
-    if (!("try.error" %in% class(cov.matrix))) {
+    cov.matrix <- try(solve(G), silent = TRUE)
+    if (!("try-error" %in% class(cov.matrix))) {
       return(list(
         cov = cov.matrix,
         type = "Inverse of the outer product of the gradient"
@@ -1325,10 +1484,14 @@ BTSR.model.defaults <- function(model) {
     .stop.with.message(
       paste0(
         " Failed inverting of outer product of the gradient",
-        "\n No more options available.",
-        "\n Try fitting the model again setting info = TRUE",
-        "\n and use the robust matrix (robust = TRUE) or",
-        "\n inverse of the information matrix (outer = FALSE, robust = FALSE)"
+        "\n No more options available.\n",
+        "\n Known issues:",
+        "\n  - If starting values were provided manually any parameter ",
+        "\n    not in the list will be set to zero. Check the list.\n",
+        "\n If that is not the case,  ",
+        "\n  - Try fitting the model again setting info = TRUE",
+        "\n    and use the robust matrix (robust = TRUE) or",
+        "\n    inverse of the information matrix (outer = FALSE, robust = FALSE)."
       )
     )
   }
@@ -1345,9 +1508,9 @@ BTSR.model.defaults <- function(model) {
         "\n fit the model again and set extra  = TRUE.",
         "\n-------------------------------------------------\n"
       )
-    }
-    cov.matrix <- try(solve(infoMatrix))
-    if (!("try.error" %in% class(cov.matrix))) {
+    }      
+    cov.matrix <- try(solve(infoMatrix), silent = TRUE)   
+    if (!("try-error" %in% class(cov.matrix))) {
       return(list(
         cov = cov.matrix,
         type = "Inverse of the information matrix"
@@ -1357,8 +1520,12 @@ BTSR.model.defaults <- function(model) {
       paste0(
         " Fail to calculate the inverse of the information matrix",
         "\n No more options available.",
-        "\n Try fitting the model again setting extra = TRUE and",
-        "\n use the outer product of the gradient (robust = TRUE)"
+        "\n Known issues:",
+        "\n  - If starting values were provided manually any parameter ",
+        "\n    not in the list will be set to zero. Check the list.\n",
+        "\n If that is not the case,  ",
+        "\n  - Try fitting the model again setting extra = TRUE and",
+        "\n    use the outer product of the gradient (outer = TRUE)"
       )
     )
   }
@@ -1433,10 +1600,22 @@ BTSR.model.defaults <- function(model) {
   )
 }
 
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# Internal function.
-# Compute the gradient
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#***********************************************************************
+# Version 1.0.0:
+#  - added this function
+#***********************************************************************
+#' @title Compute the gradient
+#'
+#' @description Internal function to compute the gradient for BTSR models
+#'   using FORTRAN subroutines.
+#'
+#' @param object A list (usually a partially fitted `btsr` object)
+#'   containing `configs`, `D`, `T`, `h`, and `series`.
+#'
+#' @return A numeric matrix representing the gradient, or `NULL` if it
+#'   cannot be computed.
+#' @keywords internal
+#' @noRd
 .gradient <- function(object) {
   gradient <- NULL
 

@@ -50,6 +50,7 @@
     phi = configs$phi,
     theta = configs$theta,
     d = configs$d,
+    lambda = configs$lambda,  # (NEW)
     conv = 0L, NAOK = TRUE, PACKAGE = "BTSR"
   )
 
@@ -116,7 +117,7 @@
     npar = configs$npar,
     coefs = configs$coefs,
     xregar = configs$xregar,
-    nfix = configs$nfix[, c("alpha", "beta", "phi", "theta", "d")],
+    nfix = configs$nfix[, .par.arfima],
     alpha = configs$alpha$fvalues,
     flagsb = configs$beta$flags,
     beta = configs$beta$fvalues,
@@ -125,6 +126,7 @@
     flagstheta = configs$theta$flags,
     theta = configs$theta$fvalues,
     d = configs$d$fvalues,
+    lambda = configs$lambda$fvalues,
     np = length(configs$pdist),
     pdist = configs$pdist,
     extras = c(
@@ -229,7 +231,7 @@
     nbd = configs$nbd,
     bounds = cbind(lower = configs$lower, upper = configs$upper),
     xregar = configs$xregar,
-    nfix = configs$nfix[, c("alpha", "beta", "phi", "theta", "d")],
+    nfix = configs$nfix[, .par.arfima],
     alpha = configs$alpha$fvalues,
     flagsb = configs$beta$flags,
     beta = configs$beta$fvalues,
@@ -238,6 +240,7 @@
     flagstheta = configs$theta$flags,
     theta = configs$theta$fvalues,
     d = configs$d$fvalues,
+    lambda = configs$lambda$fvalues,
     np = length(configs$pdist),
     pdist = configs$pdist,
     extras = c(
@@ -332,7 +335,9 @@
     phi = object$phi$fvalues,
     flagstheta = object$theta$flags,
     theta = object$theta$fvalues,
-    d = object$d$fvalues, NAOK = TRUE, PACKAGE = "BTSR"
+    d = object$d$fvalues,
+    lambda = object$lambda$fvalues,
+    NAOK = TRUE, PACKAGE = "BTSR"
   )
 
   nm <- .get.output.names(model = object$model)
@@ -442,7 +447,7 @@
     npar = configs$npar,
     coefs = configs$coefs,
     xregar = configs$xregar,
-    nfix = configs$nfix[, c("alpha", "beta", "phi", "theta", "u0")],
+    nfix = configs$nfix[, .par.barc],
     alpha = configs$alpha$fvalues,
     flagsb = configs$beta$flags,
     beta = configs$beta$fvalues,
@@ -524,7 +529,7 @@
     nbd = configs$nbd,
     bounds = cbind(lower = configs$lower, upper = configs$upper),
     xregar = configs$xregar,
-    nfix = configs$nfix[, c("alpha", "beta", "phi", "theta", "u0")],
+    nfix = configs$nfix[, .par.barc],
     alpha = configs$alpha$fvalues,
     flagsb = configs$beta$flags,
     beta = configs$beta$fvalues,

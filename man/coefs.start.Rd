@@ -5,9 +5,9 @@
 \title{Initial values for coefficients}
 \usage{
 coefs.start(model, yt, y.start = NULL, y.lower = 0, y.upper = 1,
-  xreg = NULL, p = 0, q = 0, d = FALSE, map = .default.map.barc,
-  lags = NULL, fixed.values = NULL, fixed.lags = NULL,
-  linkg = "linear", configs.linkg = NULL)
+  xreg = NULL, p = 0, q = 0, d = FALSE, tempered = FALSE,
+  map = .default.map.barc, lags = NULL, fixed.values = NULL,
+  fixed.lags = NULL, linkg = "linear", configs.linkg = NULL)
 }
 \arguments{
 \item{model}{character string (case-insensitive) indicating the model to be
@@ -47,6 +47,13 @@ indicating whether the long memory parameter \eqn{d} is presented in the
 model (either as a fixed or non-fixed parameter). In the new format, if
 only one value is provided the code assumes that the same option is valid
 for both parts of the model. Default is \code{d = FALSE}.}
+
+\item{tempered}{a length 1 (legacy format) or 2 (new format) logical vector
+indicating whether the threshold parameter \eqn{\lambda} is presented in the
+model (either as a fixed or non-fixed parameter). In the new format, if
+only one value is provided the code assumes that the same option is valid
+for both parts of the model. Default is \code{tempered = FALSE}. Setting
+\code{d = FALSE} overrides \code{tempered = TRUE}.}
 
 \item{map}{a non-negative integer from 1 to 5 corresponding to the map
 function. Default is \code{map = 4}. See the Section \link[=arguments.map]{The map function}.}
@@ -140,6 +147,7 @@ Possible outputs are
 \item{theta}{ for BARC models, the parameter associate to the map function.
 For any other model, the MA coefficients.}
 \item{d}{ the long memory parameter.}
+\item{lambda}{ the threshold parameter.}
 \item{nu}{ distribution related parameter (usually, the precision).}
 \item{u0}{ for BARC models, the initial value of the iterated map.}
 
@@ -178,9 +186,11 @@ solving the linear regression problem \eqn{\boldsymbol{Y} =
  D\boldsymbol{\gamma} + \boldsymbol{\epsilon}} via \code{lm.fit}.
 
 MA coefficients \eqn{\boldsymbol{\theta}} are initialized to zero (though
-small non-zero values may help with optimization stability)
+small non-zero values may help with optimization stability).
 
-The long-memory parameter \eqn{d} starts at 0.01 when estimated
+The long-memory parameter \eqn{d} starts at 0.01 when estimated.
+
+The tempering parameter \eqn{\lambda} starts at 0 when estimated.
 
 For BARC models:
 \itemize{
@@ -220,6 +230,8 @@ estimated as in the case where the parameter does not vary on time.
 \eqn{\boldsymbol{\theta}} to zero.
 
 \item The long-memory parameter \eqn{d} starts at 0.01 when estimated.
+
+\item The tempering parameter \eqn{\lambda} starts at 0 when estimated.
 }
 }
 }

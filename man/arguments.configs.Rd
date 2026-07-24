@@ -3,6 +3,10 @@
 \name{arguments.configs}
 \alias{arguments.configs}
 \title{Shared documentation for configuration related parameteres}
+\usage{
+arguments.configs(control = NULL, report = NULL, complete = NULL,
+  debug = NULL, ...)
+}
 \arguments{
 \item{control}{a list with configurations to be passed to the optimization
 subroutines (fit only). Default is \code{control = NULL}. Missing arguments will

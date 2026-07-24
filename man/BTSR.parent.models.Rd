@@ -32,7 +32,7 @@
 \alias{ULARFIMA.fit}
 \alias{UWARFIMA.fit}
 \alias{UWARFIMAV.fit}
-\title{BTSR models with \eqn{\nu} constant over time}
+\title{BTSR Parent models}
 \usage{
 BARFIMA.sim(n = 1, burn = 0, y.start = NULL, xreg = NULL,
   xreg.start = NULL, xregar = TRUE, coefs = NULL, error.scale = 1,
@@ -93,11 +93,11 @@ UWARFIMAV.extract(rho = 0.5, vt.start = NULL, e2.start = NULL,
   linkg = list(g11 = "logit", g2 = "default", g21 = "log"), ...)
 
 BARFIMA.fit(yt, xreg = NULL, nnew = 0, xnew = NULL, y.start = NULL,
-  xreg.start = NULL, p = NULL, d = FALSE, q = NULL, xregar = TRUE,
-  inf = 1000, start = NULL, ignore.start = FALSE, lags = NULL,
-  fixed.values = NULL, fixed.lags = NULL, lower = NULL, upper = NULL,
-  error.scale = 1, linkg = "logit", configs.linkg = NULL, m = 0,
-  llk = TRUE, sco = FALSE, info = FALSE, extra = FALSE,
+  xreg.start = NULL, p = NULL, d = FALSE, tempered = FALSE, q = NULL,
+  xregar = TRUE, inf = 1000, start = NULL, ignore.start = FALSE,
+  lags = NULL, fixed.values = NULL, fixed.lags = NULL, lower = NULL,
+  upper = NULL, error.scale = 1, linkg = "logit", configs.linkg = NULL,
+  m = 0, llk = TRUE, sco = FALSE, info = FALSE, extra = FALSE,
   control = NULL, report = TRUE, debug = FALSE, ...)
 
 BARFIMAV.fit(vt.start = NULL, e2.start = NULL, linkg = list(g11 =
@@ -240,7 +240,7 @@ the Section \link[=arguments.coefs]{Model coefficients}.}
 \item{fixed.lags}{optional; a list with the lags (integer values) that the
 fixed values in \code{fixed.values} correspond to (extract and fit only). The
 default is \code{fixed.lags = NULL}. For missing components, fixed values will
-are set based on \code{lags}.}
+be set based on \code{lags}.}
 
 \item{m}{a non-negative integer indicating the starting time for the sum of
 the partial log-likelihood, given by \eqn{\ell = \sum_{t = m+1}^n \ell_t}
@@ -270,6 +270,14 @@ include \code{d}, the value provided by the user is ignored.  If \eqn{\nu} is
 time-varying and a single value is provided it is assumed that \eqn{d_1 =
   d_2 = d}.}
 
+\item{tempered}{a length 1 or 2 logical vector indicating whether the
+tempering parameter \eqn{\lambda} should be included in the model either as
+a fixed or non-fixed parameter (fit only). If \code{tempered = FALSE},
+internally the value of the parameter \code{lambda} is fixed as 0. In this case,
+if \code{start} or \code{fixed.values} include \code{lambda}, the value provided by the
+user is ignored.  If \eqn{\nu} is time-varying and a single value is provided
+it is assumed that \eqn{\lambda_1 = \lambda_2 = \lambda}.}
+
 \item{start}{optional; a list with the starting values for the non-fixed
 coefficients of the model (fit only). The default is \code{start = NULL}, in
 which case the function \link{coefs.start} is used internally to obtain starting
@@ -285,10 +293,10 @@ Partial starting values are not allowed.}
 
 \item{lower}{optional; list with the lower bounds for the parameters (fit
 only). Default is \code{lower = NULL}. The default is to assume that the
-parameters have no lower bound except for \code{nu}, for which de default is 0.
-Only the bounds for bounded parameters need to be specified. The format of
-\code{lower} and the arguments that can be passed through this list are the same
-as the ones for \code{start}.}
+parameters have no lower bound except for \code{nu} and \code{lambda}, for which de
+default is 0. Only the bounds for bounded parameters need to be specified.
+The format of \code{lower} and the arguments that can be passed through this
+list are the same as the ones for \code{start}.}
 
 \item{upper}{optional; list with the upper bounds for the parameters (fit
 only). Default is \code{upper = NULL}. The default is to assume that the
@@ -320,6 +328,10 @@ BARFIMAV, GARFIMAV, KARFIMAV and UWARFIMAV
 all of which are special cases of the general BTSR structure. See the Section
 \sQuote{The BTSR Structure} in \link{btsr-package} for details. These functions
 are maintained for backward compatibility.
+
+Introduced in version 1.1.0, the \verb{*ARTFIMAV} class generalizes the
+\verb{*ARFIMAV} class. For backward compatibility, the \verb{*ARFIMAV} class
+remains the reference class.
 
 All models share core arguments with
 \itemize{
@@ -574,7 +586,7 @@ true <- c(
   phi = -0.65, theta = -0.25,
   d = 0, nu = 20
 )
-cf1 <- coefficients(f1)
+cf1 <- c(coefficients(f1)[1:5], NA, coefficients(f1)[6])
 cf2 <- c(NA, coefficients(f2)[1:4], NA, coefficients(f2)[5])
 round(cbind(true, cf1, cf2), 3)
 }

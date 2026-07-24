@@ -74,7 +74,7 @@ subroutine dltest(n, y, B, p, vals)
   real(dp) :: statmat(B,2)
   integer  :: i
   real(dp) :: ptest, m(n), u(n), ys(n)
-  real(dp) :: tem(n), p1, p2
+  real(dp) :: tem(B), p1, p2
 
   stats = DLtestt(n, y, p)
   do i = 1,B
@@ -88,10 +88,10 @@ subroutine dltest(n, y, B, p, vals)
   end do
   tem = 0.d0
   where(abs(statmat(:,1)) > abs(Stats(1))) tem = 1.d0
-  p1 = mean(n, tem)
+  p1 = mean(B, tem)
   tem = 0.d0
   where(abs(statmat(:,2)) > abs(Stats(2))) tem = 1.d0
-  p2 = mean(n,tem)
+  p2 = mean(B,tem)
   vals = [stats, p1, p2]
   return
 end subroutine dltest

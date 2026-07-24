@@ -3,6 +3,9 @@
 \name{arguments.model}
 \alias{arguments.model}
 \title{Available models in BTSR package}
+\usage{
+arguments.model(model = NULL)
+}
 \arguments{
 \item{model}{character string (case-insensitive) indicating the model to be
 fitted to the data. Must be one of the options listed in the Section
@@ -14,6 +17,7 @@ The BTSR package supports a variety of models, including
 \item i.i.d structure,
 \item regression models,
 \item short- and long-memory time series models
+\item tempered long-memory models
 \item chaotic processes.
 }
 
@@ -29,30 +33,34 @@ Internally, all models are handled by the same function and all models can be
 obtained from the more general case \code{"*ARFIMAV"}. When a particular model
 (e.g. \code{"BREG"} or \code{"BARMA"}) is invoked some default values are assumed.
 
+Introduced in version 1.1.0, the \verb{*ARTFIMAV} class generalizes the
+\verb{*ARFIMAV} class. For backward compatibility, the \verb{*ARFIMAV} class
+remains the reference class.
+
 The following table summarizes the available distributions and the
 corresponding string to generate each model type. The character \code{V} at
 the end of the string indicates that \eqn{\nu} is time-varying.
 
-\if{html}{\out{<div class="sourceCode">}}\preformatted{+--------------+--------+------------+---------+-----------+---------+
-| Distribution | i.i.d. | Regression | Short   | Long      | Chaotic |
-|              | sample |            | Memory  | Memory    |         |
-+--------------+--------+------------+---------+-----------+---------+
-| Beta         | BETA   | BREG       | BARMA   | BARFIMA   | BARC    |
-|              |        | BREGV      | BARMAV  | BARFIMAV  |         |
-+--------------+--------+------------+---------+-----------+---------+
-| Gamma        | GAMMA  | GREG       | GARMA   | GARFIMA   |         |
-|              |        | GREGV      | GARMAV  | GARFIMAV  |         |
-+--------------+--------+------------+---------+-----------+---------+
-| Kumaraswamy  | KUMA   | KREG       | KARMA   | KARFIMA   |         |
-|              |        | KREGV      | KARMAV  | KARFIMAV  |         |
-+--------------+--------+------------+---------+-----------+---------+
-| Matsuoka     | MATSU  | MREG       | MARMA   | MARFIMA   |         |
-+--------------+--------+------------+---------+-----------+---------+
-| Unit-Lindley | UL     | ULREG      | ULARMA  | ULARFIMA  |         |
-+--------------+--------+------------+---------+-----------+---------+
-| Unit-Weibull | UW     | UWREG      | UWARMA  | UWARFIMA  |         |
-|              |        | UWREGV     | UWARMAV | UWARFIMAV |         |
-+--------------+--------+------------+---------+-----------+---------+
+\if{html}{\out{<div class="sourceCode">}}\preformatted{+--------------+--------+------------+---------+-----------+------------+---------+
+| Distribution | i.i.d. | Regression | Short   | Long      | Tempered   | Chaotic |
+|              | sample |            | Memory  | Memory    |            |         |
++--------------+--------+------------+---------+-----------+------------+---------+
+| Beta         | BETA   | BREG       | BARMA   | BARFIMA   | BARTFIMA   | BARC    |
+|              |        | BREGV      | BARMAV  | BARFIMAV  | BARTFIMAV  |         |
++--------------+--------+------------+---------+-----------+------------+---------+
+| Gamma        | GAMMA  | GREG       | GARMA   | GARFIMA   | GARTFIMA   |         |
+|              |        | GREGV      | GARMAV  | GARFIMAV  | GARTFIMAV  |         |
++--------------+--------+------------+---------+-----------+------------+---------+
+| Kumaraswamy  | KUMA   | KREG       | KARMA   | KARFIMA   | KARTFIMA   |         |
+|              |        | KREGV      | KARMAV  | KARFIMAV  | KARTFIMAV  |         |
++--------------+--------+------------+---------+-----------+------------+---------+
+| Matsuoka     | MATSU  | MREG       | MARMA   | MARFIMA   | MARTFIMAV  |         |
++--------------+--------+------------+---------+-----------+------------+---------+
+| Unit-Lindley | UL     | ULREG      | ULARMA  | ULARFIMA  | ULARTFIMAV |         |
++--------------+--------+------------+---------+-----------+------------+---------+
+| Unit-Weibull | UW     | UWREG      | UWARMA  | UWARFIMA  | UWARTFIMA  |         |
+|              |        | UWREGV     | UWARMAV | UWARFIMAV | UWARTFIMAV |         |
++--------------+--------+------------+---------+-----------+------------+---------+
 }\if{html}{\out{</div>}}
 }
 
@@ -170,6 +178,10 @@ xreg <- list(part1 = "user's regressors", part2 = NULL)
 linkg <- list(g11 = "user's choice", g12 = "user's choice",
               g2 = "linear", g21 = "linear", g23 = "linear")
 }\if{html}{\out{</div>}}
+
+\strong{tempered long-memory models with \eqn{\nu} constant over time (ARTFIMA-like
+models)} (e.g. BARTFIMA, GARTFIMA,...): same as long-memory models, but adds the
+\eqn{\lambda} parameter to build the \eqn{c_k}'s coefficients.
 }
 
 \section{Reproducing Models from the Literature}{
@@ -282,7 +294,7 @@ rho = 0.5
 error.scale = 0
 }\if{html}{\out{</div>}}
 
-\item MARMA model \insertCite{pumi2025matsu}{BTSR}:
+\item MARMA model \insertCite{pumi2026matsu}{BTSR}:
 
 \if{html}{\out{<div class="sourceCode">}}\preformatted{model = "MARMA"
 error.scale = 1

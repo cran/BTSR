@@ -1,11 +1,18 @@
 #***********************************************************************
-# internal function.
-# Not supposed to be called by the user.
-# Format a message to be passed to stop, warning, cat, etc
-#***********************************************************************
 # Version 1.0.0:
 #  - added this function
 #***********************************************************************
+#' @title Format a message string
+#'
+#' @description Internal function to format a message before passing it
+#'   to `stop()`, `warning()`, or `cat()`. It splits the message into
+#'   lines and adds a border of dashes based on the longest line.
+#'
+#' @param msg A character string containing the message to be formatted.
+#'
+#' @return A formatted character string with top and bottom borders.
+#' @keywords internal
+#' @noRd
 .format.message <- function(msg) {
   # Split message into lines
   lines <- strsplit(msg, "\n")[[1]]
@@ -19,37 +26,63 @@
 }
 
 #***********************************************************************
-# internal function.
-# Not supposed to be called by the user.
-# Issues a message and stop the code
-#***********************************************************************
 # Version 1.0.0:
 #  - added this function
 #***********************************************************************
+#' @title Stop execution with a formatted message
+#'
+#' @description Internal function to issue a formatted message and stop
+#'   the execution of the code.
+#'
+#' @param msg A character string containing the error message to be
+#'   formatted and displayed.
+#'
+#' @return No return value, called for its side effect of stopping
+#'   execution.
+#' @keywords internal
+#' @noRd
 .stop.with.message <- function(msg) {
   stop(.format.message(msg), call. = FALSE)
 }
 
 #***********************************************************************
-# internal function.
-# Not supposed to be called by the user.
-# Issues a warning message. Do not stop the code
-#***********************************************************************
 # Version 1.0.0:
 #  - added this function
 #***********************************************************************
+#' @title Issue a formatted warning message
+#'
+#' @description Internal function to issue a formatted warning message
+#'   without stopping the execution of the code.
+#'
+#' @param msg A character string containing the warning message to be
+#'   formatted and displayed.
+#'
+#' @return No return value, called for its side effect of issuing a
+#'   warning.
+#' @keywords internal
+#' @noRd
 .warning.with.message <- function(msg) {
   warning(.format.message(msg), immediate. = TRUE, call. = FALSE)
 }
 
 #***********************************************************************
-# internal function.
-# Not supposed to be called by the user.
-# Error messages from FORTRAN
-#***********************************************************************
 # Version 1.0.0:
 #  - added this function
 #***********************************************************************
+#' @title Translate FORTRAN codes to error messages
+#'
+#' @description Internal function to translate status and error codes
+#'   returned by FORTRAN subroutines into human-readable messages.
+#'
+#' @param code An integer or character string representing the status
+#'   code returned by FORTRAN.
+#' @param method An optional character string indicating the optimization
+#'   algorithm used (e.g., `"Nelder-Mead"` or `"L-BFGS-B"`).
+#'
+#' @return Invisibly returns the translated message string. Called for
+#'   its side effect of issuing a warning.
+#' @keywords internal
+#' @noRd
 .code.to.message <- function(code, method = NULL) {
   # check if is the output from a fitting algorithm
   # check if the method used is Nelder-Mead
@@ -64,7 +97,10 @@
     "1" = {
       msg <- ifelse(algo,
         "MAXIMUM NO. OF FUNCTION EVALUATIONS EXCEEDED",
-        "Unknown error.\n  - Set `iprint = 1` in the `control` list to print details"
+        paste0(
+          "Unknown error.\n",
+          "  - Set `iprint = 1` in the `control` list to print details"
+        )
       )
       code2 <- "fail"
     },
@@ -75,15 +111,15 @@
       )
       code2 <- "fail"
     },
-    "11" = {
+    "81" = {
       msg <- "Fail to evaluate g11(y): non-finite value computed"
       code2 <- "link"
     },
-    "12" = {
+    "82" = {
       msg <- "Fail to evaluate g12(y): non-finite value computed"
       code2 <- "link"
     },
-    "1112" = {
+    "8182" = {
       msg <- "Fail to evaluate g11(y) and g12(y): non-finite value computed"
       code2 <- "link"
     },
@@ -122,7 +158,11 @@
     "9992" = {
       msg <- "Fail to compute g22(vt.start): non-finite value"
       code2 <- "startlink"
-    }
+    },
+    {
+      msg <- paste("Unknown FORTRAN status code:", code)
+      code2 <- "fail"
+    } # Default fallback para codigos desconhecidos
   )
 
   if (code != 0) {
@@ -139,7 +179,9 @@
         if (code2 != "fail") "Revision Required. ",
         if (is.algo) paste0(ifelse(is.nelder, "Nelder-Mead", "L-BFGS-B")),
         "\n", msg, "\n", msg2,
-        if (code2 != "fail") "\nReturning FORTRAN output without further processing"
+        if (code2 != "fail") {
+          "\nReturning FORTRAN output without further processing"
+        }
       )
     )
   }

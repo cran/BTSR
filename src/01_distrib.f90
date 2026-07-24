@@ -379,7 +379,7 @@ contains
     !**********************************************************************
     ! Generates Kumaraswamy random variates using the inversion method.
     !
-    ! nu/varphi > 0
+    ! nu/varar > 0
     ! delta > 0
     ! a  = lower limit
     ! b  = upper limit

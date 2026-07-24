@@ -3,6 +3,9 @@
 \name{arguments.map}
 \alias{arguments.map}
 \title{Available map functions in BTSR package}
+\usage{
+arguments.map(map = NULL)
+}
 \arguments{
 \item{map}{a non-negative integer from 1 to 5 corresponding to the map
 function. Default is \code{map = 4}. See the Section \link[=arguments.map]{The map function}.}

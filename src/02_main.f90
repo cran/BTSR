@@ -75,10 +75,11 @@ module main_mod
      ! Last revision: July, 2023
      real(dp), allocatable :: dalpha(:, :)  ! constant
      real(dp), allocatable :: dbeta(:, :)   ! covariates
-     real(dp), allocatable :: dphi(:, :)    ! ar
-     real(dp), allocatable :: dtheta(:, :)  ! ma
+     real(dp), allocatable :: dar(:, :)     ! ar
+     real(dp), allocatable :: dma(:, :)     ! ma
      real(dp), allocatable :: dd(:, :)      ! d
-     real(dp), allocatable :: dthetaT(:, :) ! chaotic
+     real(dp), allocatable :: dlambda(:, :) ! lambda
+     real(dp), allocatable :: dtheta(:, :)  ! chaotic
   end type deta_d
 
   !-------------------------------------------------------------
@@ -91,10 +92,11 @@ module main_mod
      !  - Removed Unu(:)
      real(dp), allocatable :: Ualpha(:)  ! constant
      real(dp), allocatable :: Ubeta(:)   ! covariates
-     real(dp), allocatable :: Uphi(:)    ! ar
-     real(dp), allocatable :: Utheta(:)  ! ma
+     real(dp), allocatable :: Uar(:)     ! ar
+     real(dp), allocatable :: Uma(:)     ! ma
      real(dp), allocatable :: Ud(:)      ! d
-     real(dp), allocatable :: UthetaT(:) ! chaotic
+     real(dp), allocatable :: Ulambda(:) ! lambda
+     real(dp), allocatable :: Utheta(:)  ! chaotic
   end type score
 
   !-------------------------------------------------------------
@@ -145,7 +147,8 @@ module main_mod
      type(vec_parameter) :: ar     ! AR recursion
      type(vec_parameter) :: ma     ! MA recursion
      type(vec_parameter) :: d      ! long - memory
-     type(vec_parameter) :: thetaT ! constant for BARC transformation
+     type(vec_parameter) :: lambda ! tempering parameter
+     type(vec_parameter) :: theta  ! constant for BARC transformation
      type(vec_parameter) :: u0     ! starting point for BARC iteration
      type(argsLink) :: linkg(4)    ! link functions g, gi1, gi2, gi3
      type(argsLink) :: linkh       ! link for BARC models: h(T**t(U0))

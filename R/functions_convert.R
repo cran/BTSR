@@ -1,8 +1,16 @@
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# internal function.
-# Not supposed to be called by the user.
-# Returns the default values for m, llk, sco, info, extra
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Convert Extra Configurations for FORTRAN
+#'
+#' @description Internal function to set default values for optional
+#'   computations (e.g., log-likelihood, score, info matrix) and convert
+#'   these flags to integers for FORTRAN.
+#'
+#' @param extra.configs A list containing user-provided logical or integer
+#'   flags (e.g., `llk`, `sco`, `info`, `extra`).
+#'
+#' @return A list with all flags set to their default or user-provided
+#'   values, converted to integers.
+#' @keywords internal
+#' @noRd
 .convert.extra.configs <- function(extra.configs) {
   # default values
   default <- .default.extra.configs
@@ -18,11 +26,18 @@
   return(default)
 }
 
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# internal function.
-# Not supposed to be called by the user.
-# This function checks and converts the error.code to pass to FORTRAN
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Convert error scale to FORTRAN integer code
+#'
+#' @description Internal function to check if the provided error scale
+#'   is valid and convert it to the corresponding integer code required
+#'   by FORTRAN subroutines.
+#'
+#' @param escale A numeric or integer value representing the error scale
+#'   code to be checked and converted.
+#'
+#' @return An integer representing the validated error scale code.
+#' @keywords internal
+#' @noRd
 .convert.escale <- function(escale) {
   check <- escale == .current.error.scale
   if (any(check)) {
@@ -31,11 +46,21 @@
   .stop.with.message(.scale.message)
 }
 
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# internal function.
-# Not supposed to be called by the user.
-# Initializes y.start and xreg.start to pass to FORTRAN.
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Initialize starting values for FORTRAN
+#'
+#' @description Internal function to initialize starting values for the
+#'   time series (`y.start`), the variance/precision (`vt.start`),
+#'   the error term (`e2.start`), and the regressors (`xreg.start`) to
+#'   be passed to the FORTRAN subroutines.
+#'
+#' @param linkg A list containing the link functions.
+#' @param data.start A list containing user-provided starting values.
+#' @param nreg An integer vector indicating the number of regressors
+#'   in each part of the model.
+#'
+#' @return A list containing the initialized starting values.
+#' @keywords internal
+#' @noRd
 .convert.data.start <- function(linkg, data.start, nreg) {
   out <- c()
 
@@ -44,44 +69,54 @@
   out$y.start <- ifelse(
     is.null(data.start$y.start),
     .get.link.starting.values(linkg$g12),
-    data.start$y.start
+    as.double(data.start$y.start)
   )
   out$vt.start <- ifelse(
     is.null(data.start$vt.start),
     .get.link.starting.values(linkg$g22),
-    data.start$vt.start
+    as.double(data.start$vt.start)
   )
   out$e2.start <- ifelse(
     is.null(data.start$e2.start),
-    0,
-    data.start$e2.start
+    0.0,
+    as.double(data.start$e2.start)
   )
-  out$xreg.start <- matrix(0, nrow = 2, ncol = max(1, nreg))
+  out$xreg.start <- matrix(0.0, nrow = 2, ncol = max(1, nreg))
 
   # update only if necessary
   if (nreg[1] > 0) {
-    out$xreg.start[1, 1:nreg[1]] <- data.start$xreg.start$part1
+    out$xreg.start[1, 1:nreg[1]] <- as.double(data.start$xreg.start$part1)
   }
   if (nreg[2] > 0) {
-    out$xreg.start[2, 1:nreg[2]] <- data.start$xreg.start$part2
+    out$xreg.start[2, 1:nreg[2]] <- as.double(data.start$xreg.start$part2)
   }
 
   return(out)
 }
 
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# internal function.
-# Not supposed to be called by the user.
-# This function convert xreg to the format required by FORTRAN
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Convert regressor matrix for FORTRAN
+#'
+#' @description Internal function to check and convert the regressor
+#'   matrix (`xreg`) of a specific model part into the format required
+#'   by the FORTRAN subroutines.
+#'
+#' @param xreg A matrix or data frame of regressors.
+#' @param n An integer specifying the expected number of observations.
+#' @param part An integer or character indicating the model part.
+#'
+#' @return A list containing the formatted `xreg` matrix and `nreg`
+#'   (the number of regressors).
+#' @keywords internal
+#' @noRd
 .convert.xreg.part <- function(xreg, n, part) {
   if (is.null(xreg)) {
     #  nreg = 0
-    xreg <- matrix(0, ncol = 1, nrow = max(1, n))
+    xreg <- matrix(0.0, ncol = 1, nrow = max(1, n))
     nreg <- 0L
   } else {
     #  nreg > 0
     xreg <- as.matrix(xreg)
+    storage.mode(xreg) <- "double"
     nreg <- ncol(xreg)
     if (nrow(xreg) != n) {
       .stop.with.message(
@@ -95,11 +130,21 @@
   return(list(xreg = xreg, nreg = nreg))
 }
 
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# internal function.
-# Not supposed to be called by the user.
-# This function convert xnew to the format required by FORTRAN
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Convert out-of-sample regressor matrix
+#'
+#' @description Internal function to check and convert the new regressor
+#'   matrix (`xnew`) for out-of-sample forecasting into the format
+#'   required by the FORTRAN subroutines.
+#'
+#' @param xnew A matrix or data frame of new regressors for forecasting.
+#' @param nnew An integer specifying the number of out-of-sample steps.
+#' @param nreg An integer specifying the number of regressors.
+#' @param part An integer or character indicating the model part.
+#' @param skip.forecast Logical; if `TRUE`, forecast is skipped.
+#'
+#' @return A list containing the formatted `xnew` matrix and `nnew`.
+#' @keywords internal
+#' @noRd
 .convert.xnew.part <- function(xnew, nnew, nreg, part, skip.forecast) {
   nnew <- as.integer(max(0, nnew))
 
@@ -107,7 +152,7 @@
   #  - if nnew = 0 => ncol = max(1, nreg)
   #  - forecast is not required (for simulation purposes) => ncol = 1
   if (skip.forecast) {
-    xnew <- matrix(0, nrow = 1, ncol = max(1, nreg))
+    xnew <- matrix(0.0, nrow = 1, ncol = max(1, nreg))
     nnew <- 0L
     return(list(xnew = xnew, nnew = nnew))
   }
@@ -115,7 +160,7 @@
   # no forecast required or nreg = 0
   #  - create a dummy variable
   if (nnew * nreg == 0) {
-    xnew <- matrix(0, nrow = max(1, nnew), ncol = max(1, nreg))
+    xnew <- matrix(0.0, nrow = max(1, nnew), ncol = max(1, nreg))
     return(list(xnew = xnew, nnew = nnew))
   }
 
@@ -125,9 +170,9 @@
     .stop.with.message(" New values for `xreg` are missing with no default. ")
   } else {
     xnew <- as.matrix(xnew)
+    storage.mode(xnew) <- "double"
     nnew <- min(nnew, nrow(xnew))
-    if (nnew < nrow(xnew)) xnew <- xnew[1:nnew, ]
-    if (nnew == 1) xnew <- matrix(xnew, nrow = 1)
+    if (nnew < nrow(xnew)) xnew <- xnew[1:nnew, ,drop = FALSE]
 
     # chec if xnew is compatible with xreg
     if (ncol(xnew) != nreg) {
@@ -142,14 +187,24 @@
   return(list(xnew = xnew, nnew = nnew))
 }
 
-
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# internal function.
-# Not supposed to be called by the user.
-# Initializes xreg and xnew to pass to FORTRAN.
-# This function creates dummy matrices of size 1 x 1 when
-# the model does not have regressors or forecast is not required.
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Initialize regressors for FORTRAN
+#'
+#' @description Internal function to initialize and format both `xreg`
+#'   and `xnew` matrices to pass to FORTRAN. It creates dummy matrices
+#'   when the model does not have regressors or when forecasting is
+#'   not required.
+#'
+#' @param model A character string specifying the model name.
+#' @param xreg A list, matrix, or data frame of regressors.
+#' @param xnew A list, matrix, or data frame of new regressors.
+#' @param n An integer specifying the expected number of observations.
+#' @param nnew An integer specifying the number of forecast steps.
+#' @param skip.forecast Logical; if `TRUE`, skips forecast conversions.
+#'
+#' @return A list containing the initialized `xreg`, `xnew`, `nreg`,
+#'   and `nnew` variables.
+#' @keywords internal
+#' @noRd
 .convert.xreg <- function(model, xreg, xnew, n, nnew, skip.forecast) {
   # for iid samples, ignore the regressors
   if (.get.model.type(model) == "iid") xreg <- xnew <- NULL
@@ -183,18 +238,29 @@
     out$xnew[[key]] <- temp$xnew
     out$nnew <- temp$nnew
   }
-  if (nrow(out$xnew$part1) > out$nnew) out$xnew$part1 <- out$xnew$part1[1:out$nnew, ]
+  if (nrow(out$xnew$part1) > out$nnew) {
+    out$xnew$part1 <- out$xnew$part1[1:out$nnew, ]
+  }
 
   return(out)
 }
 
-
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# internal function.
-# Not supposed to be called by the user.
-# This function updates values, if provided or set to zero (if NULL)
-# Also, converts to the required FORTRAN format
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Convert coefficients for simulation
+#'
+#' @description Internal function to update missing coefficient values
+#'   (replacing `NULL` with zeros) and format them as required by the
+#'   FORTRAN subroutines for simulation.
+#'
+#' @param coefs A list containing the coefficients for `part1` and `part2`.
+#' @param keys A character vector of parameter names to update.
+#' @param npars A matrix with the number of parameters.
+#' @param npar.key A character vector with keys mapping to `npars`.
+#' @param scalar A logical vector indicating if each parameter is a scalar.
+#'
+#' @return A list containing the formatted coefficients and the total
+#'   number of parameters (`npar`).
+#' @keywords internal
+#' @noRd
 .convert.coefs.sim <- function(coefs, keys, npars, npar.key, scalar) {
   # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
   # helper function
@@ -239,12 +305,24 @@
   return(out)
 }
 
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# Internal function.
-# Not supposed to be called by the user.
-# Initializes the variables with fixed values and fixed lags to pass to FORTRAN.
-# Used only for extraction and to fit a model
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Initialize individual coefficient arrays
+#'
+#' @description Internal function to initialize fixed values and fixed lags
+#'   for a specific parameter to pass to FORTRAN. It is used during
+#'   model extraction and fitting.
+#'
+#' @param parname A character string with the parameter name (e.g., `"beta"`).
+#' @param fvalues A numeric vector of fixed values.
+#' @param flags An integer vector of fixed lags.
+#' @param coefs A numeric vector of starting coefficients.
+#' @param lags An integer vector of lags to be estimated.
+#' @param npar An integer representing the total number of parameters.
+#' @param part An integer or character indicating the model part.
+#'
+#' @return A list containing initialized configurations: `fvalues`, `flags`,
+#'   `nfix`, `coefs`, and `coefsnames`.
+#' @keywords internal
+#' @noRd
 .convert.coefs.each <- function(parname, fvalues, flags, coefs, lags, npar, part) {
   # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
   # helper functions
@@ -260,7 +338,7 @@
     } else {
       # check if there exist any non-fixed parameter
       if (nf < nop) {
-        if (!(pname %in% c("alpha", "d", "u0"))) {
+        if (!(pname %in% .par.scalar)) {
           cfnames <- paste(pname, "(", lg, ")", sep = "")
         } else {
           cfnames <- pname
@@ -344,7 +422,6 @@
   fvalues.null <- is.null(fvalues)
   flags.null <- is.null(flags)
 
-
   # SPECIAL CASE:
   # CASE 1: all variables are NULL
   #   Set all parameters as fixed and equal to zero.
@@ -420,7 +497,6 @@
   # set number of fixed and non-fixed values
   nfit <- max(lc, ll)
   nfix <- max(lfv, lfl)
-
 
   # Basic check: size of the vectors
   if (nfit + nfix != npar) {
@@ -507,28 +583,42 @@
   ))
 }
 
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# Internal function.
-# Not supposed to be called by the user.
-# Initializes the variables with fixed values and fixed lags for each
-# part of the model.
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Convert coefficients for a specific model part
+#'
+#' @description Internal function to initialize the variables with fixed
+#'   values and fixed lags for a specific part of the model.
+#'
+#' @param model A character string specifying the model name.
+#' @param coefs A list of starting coefficients.
+#' @param lags A list of lags to be estimated.
+#' @param fixed.values A list of fixed values for the coefficients.
+#' @param fixed.lags A list of fixed lags.
+#' @param order A named numeric vector or list with the number of parameters.
+#' @param part An integer or character indicating the model part.
+#'
+#' @return A list containing the converted coefficients and their names.
+#' @keywords internal
+#' @noRd
 .convert.coefs.part <- function(model, coefs, lags, fixed.values,
                                 fixed.lags, order, part) {
-  out <- c()
-  par <- NULL
-  nm <- NULL
+  out <- c()   # list with all parameters
+  par <- NULL  # parameter values
+  nm <- NULL   # parameter names
 
+  # get the name of the coefficients for the current model
   cf.names <- .names.coefs(type = model)
-  npar <- c(
-    alpha = 1,
-    beta = order[["nreg"]],
-    phi = order[["p"]],
-    theta = order[["q"]],
-    d = 1,
-    u0 = 1
-  )[cf.names]
 
+  # get the number of parameters in the model
+  # 1 for scalar
+  # p, q, nreg, ... for vectors
+  order[["scalar"]] <- 1
+  npar <- setNames(
+    unname(order[.btsr.pars[cf.names, "degree"]]),
+    cf.names
+  )
+
+  # create the entry for each coefficient with
+  # information to pass to FORTRAN
   for (i in 1:length(cf.names)) {
     key <- cf.names[i]
     out[[key]] <- .convert.coefs.each(
@@ -540,10 +630,12 @@
     nm <- c(nm, out[[key]]$coefsname)
   }
 
+  # add the name to the vector of parameters
   if (!is.null(par)) names(par) <- nm
   out$coefs <- par
   out$coefsnames <- nm
 
+  # for BARC models remove (1) from the name of theta
   if (model == "BARC") {
     out$coefsnames[out$coefsnames == "theta(1)"] <- "theta"
     names(out$coefs) <- out$coefsnames
@@ -551,12 +643,24 @@
   return(out)
 }
 
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# Internal function.
-# Not supposed to be called by the user.
-# Initializes the variables with fixed values and fixed lags
-# to pass to FORTRAN. Merges the information from part 1 and part 2
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Convert all coefficients for FORTRAN
+#'
+#' @description Internal function to initialize variables with fixed values
+#'   and fixed lags to pass to FORTRAN. It merges the information from
+#'   part 1 and part 2 of the model.
+#'
+#' @param model A character string specifying the model name.
+#' @param coefs A list containing the starting coefficients.
+#' @param lags A list containing the lags to be estimated.
+#' @param fixed.values A list containing the fixed values.
+#' @param fixed.lags A list containing the fixed lags.
+#' @param order A matrix or data frame with the number of parameters.
+#' @param is.sim Logical; if `TRUE`, only coefficients are required.
+#'
+#' @return A list containing the merged and formatted coefficients, fixed
+#'   values, and flags to be passed to FORTRAN.
+#' @keywords internal
+#' @noRd
 .convert.coefs <- function(model, coefs, lags, fixed.values, fixed.lags,
                            order, is.sim = FALSE) {
   # for simulation, only coefs are required. Ignore all other
@@ -675,15 +779,20 @@
   return(out)
 }
 
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# Internal function.
-# For each parameter, convert the bounds to pass to FORTRAN.
-# bounds:
-#   0 = no bounds
-#   1 = lower bound only
-#   2 = lower and upper bounds
-#   3 = upper bound only
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Convert bounds for a single parameter
+#'
+#' @description Internal function to check and format the lower and
+#'   upper bounds for a single parameter into the integer codes
+#'   required by the FORTRAN subroutines (0 = no bounds, 1 = lower
+#'   only, 2 = both, 3 = upper only).
+#'
+#' @param npar An integer specifying the number of parameters.
+#' @param lower A numeric vector of lower bounds.
+#' @param upper A numeric vector of upper bounds.
+#'
+#' @return A list containing `nbd` (bound codes), `lower`, and `upper`.
+#' @keywords internal
+#' @noRd
 .convert.bounds.each <- function(npar, lower, upper) {
   out <- c()
 
@@ -710,30 +819,45 @@
   invisible(out)
 }
 
-
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# Internal function.
-# For each part, convert the bounds to pass to FORTRAN.
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Convert bounds for a specific model part
+#'
+#' @description Internal function to format the bounds for all
+#'   parameters within a specific part of the model.
+#'
+#' @param model A character string specifying the model name.
+#' @param nfix A numeric vector containing the number of fixed values.
+#' @param lower A list of lower bounds for the parameters.
+#' @param upper A list of upper bounds for the parameters.
+#' @param order A named numeric vector or list with parameter orders.
+#'
+#' @return A list containing formatted `lower`, `upper`, and `nbd`.
+#' @keywords internal
+#' @noRd
 #' @importFrom stats setNames
 .convert.bounds.part <- function(model, nfix, lower, upper, order) {
   #  setting the bounds
-  lwr <- NULL
-  upr <- NULL
-  nbd <- NULL
+  lwr <- NULL  # lower bounds
+  upr <- NULL  # upper bounds
+  nbd <- NULL  # parameter name
 
   # d - not implemented for BARC models
-  nfix.comp <- c(
-    alpha = 1,
-    beta = order[["nreg"]],
-    phi = order[["p"]],
-    theta = order[["q"]],
-    d = 1,
-    u0 = 1
+    # get the name of the coefficients for the current model
+  cf.names <- .names.coefs(type = model)
+
+  # get the number of parameters
+  # 1 for scalar
+  # p, q, nreg, ... for vectors
+  order[["scalar"]] <- 1
+  nfix.comp <- setNames(
+    unname(order[.btsr.pars[, "degree"]]),
+    .btsr.pars[, "name"]
   )
+
+  # find the names for the current model
   keys <- .names.coefs(type = model)
   pnames <- NULL
 
+  # set bounds (if any)
   for (key in keys) {
     npar <- nfix.comp[key] - nfix[key]
     if (npar > 0) {
@@ -753,10 +877,22 @@
   return(list(lower = lwr, upper = upr, nbd = nbd))
 }
 
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# Internal function.
-# Convert the bounds to pass to FORTRAN.
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Convert all bounds for FORTRAN
+#'
+#' @description Internal function to prepare and format the lower and
+#'   upper bounds for all parameters in both parts of the model to
+#'   pass to the FORTRAN subroutines.
+#'
+#' @param model A character string specifying the model name.
+#' @param nfix A matrix or data frame with the number of fixed values.
+#' @param lower A list of lower bounds for the coefficients.
+#' @param upper A list of upper bounds for the coefficients.
+#' @param order A matrix or data frame with the number of parameters.
+#' @param map An integer specifying the map parameter for BARC models.
+#'
+#' @return A list containing the complete `lower`, `upper`, and `nbd`.
+#' @keywords internal
+#' @noRd
 .convert.bounds <- function(model, nfix, lower, upper, order, map) {
   # in case the lower and upper limits for nu are missing, use
   # default values for nu (merge with user provided values)
@@ -793,6 +929,9 @@
   #  setting the bounds
   out <- list()
   for (i in 1:length(.parts)) {
+   if(model != "BARC" && nfix[i, "lambda"] == 0){
+    lower[[.parts[i]]]$lambda <- max(0, lower[[.parts[i]]]$lambda)
+   }
     temp <- .convert.bounds.part(
       model = model,
       nfix = nfix[i, ], order = order[i, ],
@@ -808,12 +947,17 @@
   return(out)
 }
 
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# internal function.
-# Not supposed to be called by the user.
-# This function converts the link to the corresponding integer to be
-# passed to FORTRAN
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Convert link function names to integer codes
+#'
+#' @description Internal function to check if the provided link names
+#'   are valid and convert them to the corresponding integer codes
+#'   required by the FORTRAN subroutines.
+#'
+#' @param link A character string or vector of link names.
+#'
+#' @return A named integer vector of link codes.
+#' @keywords internal
+#' @noRd
 .convert.link <- function(link) {
   lk <- .get.link.info(link, only.code = TRUE)$code
   if (any(is.na(lk))) {

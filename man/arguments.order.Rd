@@ -3,6 +3,10 @@
 \name{arguments.order}
 \alias{arguments.order}
 \title{Shared documentation for models order}
+\usage{
+arguments.order(inf = NULL, p = NULL, q = NULL, d = NULL,
+  tempered = NULL)
+}
 \arguments{
 \item{inf}{a length 1 or 2 integer vector given the truncation point for
 infinite sums. Default is \code{inf = 1000}. See the Section \link[=arguments.order]{Model Order} for details.}
@@ -22,6 +26,14 @@ parameter \code{d} is fixed as 0. In this case, if \code{start} or \code{fixed.v
 include \code{d}, the value provided by the user is ignored.  If \eqn{\nu} is
 time-varying and a single value is provided it is assumed that \eqn{d_1 =
   d_2 = d}.}
+
+\item{tempered}{a length 1 or 2 logical vector indicating whether the
+tempering parameter \eqn{\lambda} should be included in the model either as
+a fixed or non-fixed parameter (fit only). If \code{tempered = FALSE},
+internally the value of the parameter \code{lambda} is fixed as 0. In this case,
+if \code{start} or \code{fixed.values} include \code{lambda}, the value provided by the
+user is ignored.  If \eqn{\nu} is time-varying and a single value is provided
+it is assumed that \eqn{\lambda_1 = \lambda_2 = \lambda}.}
 }
 \description{
 This is the common documentation for arguments related to order of
@@ -31,7 +43,7 @@ polynomials and truncation points for infinite sums, presented in BTSR models.
 The coefficients \eqn{\{c_{ik}\}_{k\geq 0}} are defined through the relation
 (see the section \sQuote{The BTSR Structure} in \link{btsr-package})
 \deqn{
-c_i(z) := (1-L)^{-d_i}\theta_i(z) = \sum_{k = 0}^\infty c_{ik}z^k, \quad i \in \{1,2\}.
+c_i(z) := (1-e^{-\lambda_i}z)^{-d_i}\theta_i(z) = \sum_{k = 0}^\infty c_{ik}z^k, \quad i \in \{1,2\}.
 }
 where \eqn{\theta_i(z) = \sum_{k = 0}^{q_i} \theta_{ik}z^k} is the moving
 average characteristic polynomial, with order \eqn{q_i}. For practical

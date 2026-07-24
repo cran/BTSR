@@ -1,6 +1,26 @@
+#' @title Issue a deprecation warning
+#'
+#' @description Internal function to display a formatted warning message
+#'   indicating that a specific function is deprecated and suggesting the
+#'   appropriate `btsr.*` replacement.
+#'
+#' @param type A character string indicating the type of function (e.g.,
+#'   `"sim"`, `"extract"`, `"fit"`) to be suggested as the replacement.
+#'
+#' @return No return value, called for its side effect of issuing a warning.
+#' @keywords internal
+#' @noRd
+.deprecated <- function(type){
+  .warning.with.message(paste0(
+    " This function is deprecated and\n",
+    " will be removed in the future.\n",
+    " Use btsr.", type, " instead.\n"
+  ))
+}
+
 #----------------------- BTSR MODELS DOCUMENTATION --------------------------
 #' @title
-#' BTSR models with \eqn{\nu} constant over time
+#' BTSR Parent models
 #'
 #' @name BTSR.parent.models
 #' @order 1
@@ -17,6 +37,10 @@
 #' all of which are special cases of the general BTSR structure. See the Section
 #' \sQuote{The BTSR Structure} in [btsr-package] for details. These functions
 #' are maintained for backward compatibility.
+#'
+#' Introduced in version 1.1.0, the `*ARTFIMAV` class generalizes the
+#' `*ARFIMAV` class. For backward compatibility, the `*ARFIMAV` class
+#' remains the reference class.
 #'
 #' All models share core arguments with
 #' - \code{BARFIMA.sim()} for simulation
@@ -278,7 +302,7 @@
 #'   phi = -0.65, theta = -0.25,
 #'   d = 0, nu = 20
 #' )
-#' cf1 <- coefficients(f1)
+#' cf1 <- c(coefficients(f1)[1:5], NA, coefficients(f1)[6])
 #' cf2 <- c(NA, coefficients(f2)[1:4], NA, coefficients(f2)[5])
 #' round(cbind(true, cf1, cf2), 3)
 #' }
@@ -299,6 +323,7 @@ BARFIMA.sim <- function(
     configs.linkg = configs.linkg, inf = inf, complete = complete,
     debug = debug
   )
+  .deprecated("sim")
   do.call(btsr.sim, args)
 }
 
@@ -314,6 +339,7 @@ BARFIMAV.sim <- function(
     ),
     list(...)
   )
+  .deprecated("sim")
   do.call(btsr.sim, args)
 }
 
@@ -322,6 +348,7 @@ BARFIMAV.sim <- function(
 #' @export
 GARFIMA.sim <- function(linkg = "log", ...) {
   args <- c(list(model = "GARFIMA", linkg = linkg), list(...))
+  .deprecated("sim")
   do.call(btsr.sim, args)
 }
 
@@ -337,6 +364,7 @@ GARFIMAV.sim <- function(
     ),
     list(...)
   )
+  .deprecated("sim")
   do.call(btsr.sim, args)
 }
 
@@ -348,6 +376,7 @@ KARFIMA.sim <- function(rho = 0.5, y.lower = 0, y.upper = 1, ...) {
     list(model = "KARFIMA", rho = rho, y.lower = y.lower, y.upper = y.upper),
     list(...)
   )
+  .deprecated("sim")
   do.call(btsr.sim, args)
 }
 
@@ -366,6 +395,7 @@ KARFIMAV.sim <- function(
     ),
     list(...)
   )
+  .deprecated("sim")
   do.call(btsr.sim, args)
 }
 
@@ -374,6 +404,7 @@ KARFIMAV.sim <- function(
 #' @export
 MARFIMA.sim <- function(linkg = "cloglog", ...) {
   args <- c(list(model = "MARFIMA", linkg = linkg), list(...))
+  .deprecated("sim")
   do.call(btsr.sim, args)
 }
 
@@ -382,6 +413,7 @@ MARFIMA.sim <- function(linkg = "cloglog", ...) {
 #' @export
 ULARFIMA.sim <- function(...) {
   args <- c(list(model = "ULARFIMA"), list(...))
+  .deprecated("sim")
   do.call(btsr.sim, args)
 }
 
@@ -390,6 +422,7 @@ ULARFIMA.sim <- function(...) {
 #' @export
 UWARFIMA.sim <- function(rho = 0.5, ...) {
   args <- c(list(model = "UWARFIMA", rho = rho), list(...))
+  .deprecated("sim")
   do.call(btsr.sim, args)
 }
 
@@ -406,6 +439,7 @@ UWARFIMAV.sim <- function(
     ),
     list(...)
   )
+  .deprecated("sim")
   do.call(btsr.sim, args)
 }
 
@@ -427,6 +461,7 @@ BARFIMA.extract <- function(
     configs.linkg = configs.linkg, m = m, llk = llk, sco = sco, info = info,
     extra = extra, debug = debug
   )
+  .deprecated("extract")
   do.call(btsr.extract, args)
 }
 
@@ -442,6 +477,7 @@ BARFIMAV.extract <- function(
     ),
     list(...)
   )
+  .deprecated("extract")
   do.call(btsr.extract, args)
 }
 
@@ -465,6 +501,7 @@ GARFIMAV.extract <- function(
     ),
     list(...)
   )
+  .deprecated("extract")
   do.call(btsr.extract, args)
 }
 
@@ -476,6 +513,7 @@ KARFIMA.extract <- function(rho = 0.5, y.lower = 0, y.upper = 1, ...) {
     list(model = "KARFIMA", rho = rho, y.lower = y.lower, y.upper = y.upper),
     list(...)
   )
+  .deprecated("extract")
   do.call(btsr.extract, args)
 }
 
@@ -494,6 +532,7 @@ KARFIMAV.extract <- function(
     ),
     list(...)
   )
+  .deprecated("extract")
   do.call(btsr.extract, args)
 }
 
@@ -510,6 +549,7 @@ MARFIMA.extract <- function(linkg = "cloglog", ...) {
 #' @export
 ULARFIMA.extract <- function(...) {
   args <- c(list(model = "ULARFIMA"), list(...))
+  .deprecated("extract")
   do.call(btsr.extract, args)
 }
 
@@ -518,6 +558,7 @@ ULARFIMA.extract <- function(...) {
 #' @export
 UWARFIMA.extract <- function(rho = 0.5, ...) {
   args <- c(list(model = "UWARFIMA", rho = rho), list(...))
+  .deprecated("extract")
   do.call(btsr.extract, args)
 }
 
@@ -534,6 +575,7 @@ UWARFIMAV.extract <- function(
     ),
     list(...)
   )
+  .deprecated("extract")
   do.call(btsr.extract, args)
 }
 
@@ -542,17 +584,17 @@ UWARFIMAV.extract <- function(
 #' @export
 BARFIMA.fit <- function(
     yt, xreg = NULL, nnew = 0, xnew = NULL, y.start = NULL, xreg.start = NULL,
-    p = NULL, d = FALSE, q = NULL, xregar = TRUE, inf = 1000, start = NULL,
-    ignore.start = FALSE, lags = NULL, fixed.values = NULL, fixed.lags = NULL,
-    lower = NULL, upper = NULL, error.scale = 1, linkg = "logit",
+    p = NULL, d = FALSE, tempered = FALSE, q = NULL, xregar = TRUE, inf = 1000,
+    start = NULL, ignore.start = FALSE, lags = NULL, fixed.values = NULL,
+    fixed.lags = NULL, lower = NULL, upper = NULL, error.scale = 1, linkg = "logit",
     configs.linkg = NULL, m = 0, llk = TRUE, sco = FALSE, info = FALSE,
     extra = FALSE, control = NULL, report = TRUE, debug = FALSE, ...) {
   args <- c(
     list(
       model = "BARFIMA",
       yt = yt, xreg = xreg, nnew = nnew, xnew = xnew, y.start = y.start,
-      xreg.start = xreg.start, p = p, d = d, q = q, inf = inf, xregar = xregar,
-      m = m, start = start, ignore.start = ignore.start, lags = lags,
+      xreg.start = xreg.start, p = p, d = d, tempered = tempered, q = q, inf = inf,
+      xregar = xregar, m = m, start = start, ignore.start = ignore.start, lags = lags,
       fixed.values = fixed.values, fixed.lags = fixed.lags, lower = lower,
       upper = upper, linkg = linkg, configs.linkg = configs.linkg, sco = sco,
       error.scale = error.scale, info = info, extra = extra, control = control,
@@ -560,6 +602,7 @@ BARFIMA.fit <- function(
     ),
     list(...)
   )
+  .deprecated("fit")
   do.call(btsr.fit, args)
 }
 
@@ -575,6 +618,7 @@ BARFIMAV.fit <- function(
     ),
     list(...)
   )
+  .deprecated("fit")
   do.call(btsr.fit, args)
 }
 
@@ -598,6 +642,7 @@ GARFIMAV.fit <- function(
     ),
     list(...)
   )
+  .deprecated("fit")
   do.call(btsr.fit, args)
 }
 
@@ -609,6 +654,7 @@ KARFIMA.fit <- function(rho = 0.5, y.lower = 0, y.upper = 1, ...) {
     list(model = "KARFIMA", rho = rho, y.lower = y.lower, y.upper = y.upper),
     list(...)
   )
+  .deprecated("fit")
   do.call(btsr.fit, args)
 }
 
@@ -627,6 +673,7 @@ KARFIMAV.fit <- function(
     ),
     list(...)
   )
+  .deprecated("fit")
   do.call(btsr.fit, args)
 }
 
@@ -643,6 +690,7 @@ MARFIMA.fit <- function(linkg = "cloglog", ...) {
 #' @export
 ULARFIMA.fit <- function(...) {
   args <- c(list(model = "ULARFIMA"), list(...))
+  .deprecated("fit")
   do.call(btsr.fit, args)
 }
 
@@ -651,6 +699,7 @@ ULARFIMA.fit <- function(...) {
 #' @export
 UWARFIMA.fit <- function(rho = 0.5, ...) {
   args <- c(list(model = "UWARFIMA", rho = rho), list(...))
+  .deprecated("fit")
   do.call(btsr.fit, args)
 }
 
@@ -667,5 +716,6 @@ UWARFIMAV.fit <- function(
     ),
     list(...)
   )
+  .deprecated("fit")
   do.call(btsr.fit, args)
 }

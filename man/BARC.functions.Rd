@@ -24,9 +24,10 @@ BARC.fit(yt, y.start = NULL, xreg = NULL, xreg.start = NULL,
   xregar = TRUE, xnew = NULL, nnew = 0, p = NULL,
   ignore.start = FALSE, start = NULL, lags = NULL, fixed.values = NULL,
   fixed.lags = NULL, lower = NULL, upper = NULL, map = 4,
-  linkg = "linear", configs.linkg = NULL, linkh = "linear",
-  configs.linkh = list(ctt = 1, power = 1), sco = FALSE, info = FALSE,
-  error.scale = 0, control = NULL, report = TRUE, debug = FALSE, ...)
+  error.scale = 0, linkg = "linear", configs.linkg = NULL,
+  linkh = "linear", configs.linkh = list(ctt = 1, power = 1),
+  sco = FALSE, info = FALSE, control = NULL, report = TRUE,
+  debug = FALSE, ...)
 }
 \arguments{
 \item{n}{a strictly positive integer. The sample size of \code{yt} (after

@@ -3,6 +3,10 @@
 \name{arguments.link}
 \alias{arguments.link}
 \title{Shared documentation for link functions}
+\usage{
+arguments.link(error.scale = NULL, linkg = NULL, linkh = NULL,
+  configs.linkg = NULL, configs.linkh = NULL)
+}
 \arguments{
 \item{error.scale}{either 0 or 1; the scale for the error term. Default is
 \code{error.scale = 1} (predictive scale).}
@@ -135,6 +139,8 @@ Finally, \verb{g23 = "polynomial}, with \eqn{a = 1} and \eqn{b = 2} (set in
 
 \item Particular cases (e.g., BREG, BREGV) inherit defaults from parent
 models (except iid samples).
+
+\item Tempered models have the same defaults as non-tempered ones.
 }
 
 \code{configs.linkg} if provided, it must be provided as a list with optional

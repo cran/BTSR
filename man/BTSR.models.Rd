@@ -2,7 +2,7 @@
 % Please edit documentation in R/help.R
 \name{BTSR.models}
 \alias{BTSR.models}
-\title{Table of available model}
+\title{Table of available models}
 \usage{
 BTSR.models(do.plot = interactive())
 }

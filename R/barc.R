@@ -490,13 +490,11 @@ BARC.extract <- function(
 BARC.fit <- function(
     yt, y.start = NULL, xreg = NULL, xreg.start = NULL, xregar = TRUE,
     xnew = NULL, nnew = 0, p = NULL, ignore.start = FALSE,
-    start = NULL, lags = NULL, fixed.values = NULL,
-    fixed.lags = NULL, lower = NULL, upper = NULL,
-    map = 4,
+    start = NULL, lags = NULL, fixed.values = NULL, fixed.lags = NULL,
+    lower = NULL, upper = NULL, map = 4, error.scale = 0,
     linkg = "linear", configs.linkg = NULL,
     linkh = "linear", configs.linkh = list(ctt = 1, power = 1),
-    sco = FALSE, info = FALSE, error.scale = 0,
-    control = NULL, report = TRUE, debug = FALSE, ...) {
+    sco = FALSE, info = FALSE, control = NULL, report = TRUE, debug = FALSE, ...) {
   invisible(btsr.fit(
     model = "BARC",
     yt = yt, xreg = xreg, nnew = nnew, xnew = xnew, p = p, d = FALSE,

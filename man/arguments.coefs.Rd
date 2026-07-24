@@ -3,6 +3,11 @@
 \name{arguments.coefs}
 \alias{arguments.coefs}
 \title{Shared documentation for coefficients}
+\usage{
+arguments.coefs(ignore.start = NULL, start = NULL, coefs = NULL,
+  lags = NULL, fixed.lags = NULL, fixed.values = NULL, lower = NULL,
+  upper = NULL)
+}
 \arguments{
 \item{ignore.start}{optional; logical value indicating whether the argument
 \code{start} should be ignored (fit only). If starting values are not provided,
@@ -29,21 +34,21 @@ argument (if provided). When components are missing or empty in both,
 \code{lags} and \code{fixed.lags}, the default behavior is to include all lags based
 on \code{nreg = ncol(xreg)}, \code{p}, and \code{q}. For details, see the Section \link[=arguments.coefs]{Model coefficients}.}
 
+\item{fixed.lags}{optional; a list with the lags (integer values) that the
+fixed values in \code{fixed.values} correspond to (extract and fit only). The
+default is \code{fixed.lags = NULL}. For missing components, fixed values will
+be set based on \code{lags}.}
+
 \item{fixed.values}{optional; a list with the values of the coefficients that
 are fixed (extract and fit only). The default is \code{fixed.values = NULL}. See
 the Section \link[=arguments.coefs]{Model coefficients}.}
 
-\item{fixed.lags}{optional; a list with the lags (integer values) that the
-fixed values in \code{fixed.values} correspond to (extract and fit only). The
-default is \code{fixed.lags = NULL}. For missing components, fixed values will
-are set based on \code{lags}.}
-
 \item{lower}{optional; list with the lower bounds for the parameters (fit
 only). Default is \code{lower = NULL}. The default is to assume that the
-parameters have no lower bound except for \code{nu}, for which de default is 0.
-Only the bounds for bounded parameters need to be specified. The format of
-\code{lower} and the arguments that can be passed through this list are the same
-as the ones for \code{start}.}
+parameters have no lower bound except for \code{nu} and \code{lambda}, for which de
+default is 0. Only the bounds for bounded parameters need to be specified.
+The format of \code{lower} and the arguments that can be passed through this
+list are the same as the ones for \code{start}.}
 
 \item{upper}{optional; list with the upper bounds for the parameters (fit
 only). Default is \code{upper = NULL}. The default is to assume that the
@@ -60,12 +65,12 @@ BTSR models.
 one of two ways
 \itemize{
 \item \strong{Legacy structure:} a list with optional components \code{alpha},
-\code{beta}, \code{phi}, \code{theta}, \code{d}, \code{u0} (BARC only) and required argument \code{nu}
-(except for one-parameter models such as ULARMA and MARMA).
+\code{beta}, \code{phi}, \code{theta}, \code{d}, \code{lambda}, \code{u0} (BARC only) and required
+argument \code{nu} (except for one-parameter models such as ULARMA and MARMA).
 
 \item \strong{New structure:} a list with elements \code{part1} and \code{part2}, each
 being a list with with optional components \code{alpha}, \code{beta}, \code{phi}, \code{theta},
-\code{d} and  \code{u0} (BARC only).
+\code{d}, \code{lambda} and  \code{u0} (BARC only).
 }
 
 The optional arguments in this lists are
@@ -83,6 +88,8 @@ corresponds to the mean of the distribution.
 of moving average coefficients corresponding to the MA order.
 
 \item\code{d}: a numeric value corresponding to the long memory parameter.
+
+\item\code{lambda}: a numeric value corresponding to the tempering parameter.
 
 \item \code{u0}: a numeric value in the interval \eqn{(0,1)}, corresponding to
 the value of the random variable \eqn{U_0}. See \link{BARC.functions} for
@@ -107,12 +114,16 @@ coefficients must be provided, including zeros.
 
 \item \code{theta} (non-BARC models) must be a vector of length \eqn{q} (the MA
 order), meaning all coefficients must be provided, including zeros.
+
+\item \code{lambda} is ignored if the model does not include \code{d} or \code{d = 0}.
 }
 
 \emph{Extraction:}
 \itemize{
 \item One dimensional parameters (e.g. \code{alpha}) that do not appear in
 \code{coefs} are assume to be fixed.
+
+\item \code{lambda} is ignored if the model does not include \code{d} or \code{d = 0}.
 
 \item An error message will be issued if both \code{coefs} and \code{fixed.values} are
 both empty.
@@ -129,6 +140,8 @@ is used.
 \code{start} and \code{fixed.values}.
 
 \item \code{coefs} is not used.
+
+\item \code{tempered} is ignored if \code{d = FALSE}.
 }
 
 \emph{Extraction and fitting:}

@@ -1,34 +1,37 @@
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # internal constants.
-#  - The valid error scales currently implemented
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # Version 1.0.0: added this constants
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
 # list of all models
+# These correspond to the inputs accepted for the argument "model"
 .btsr.models <- structure(
   rbind(
     # Beta
-    c("Beta", "BETA", "BREG", "BARMA", "BARFIMA", "BARC"),
-    c("", "", "BREGV", "BARMAV", "BARFIMAV", ""),
+    c("Beta", "BETA", "BREG", "BARMA", "BARFIMA", "BARTFIMA", "BARC"),
+    c("", "", "BREGV", "BARMAV", "BARFIMAV", "BARTFIMAV", ""),
     # Gamma
-    c("Gamma", "GAMMA", "GREG", "GARMA", "GARFIMA", ""),
-    c("", "", "GREGV", "GARMAV", "GARFIMAV", ""),
+    c("Gamma", "GAMMA", "GREG", "GARMA", "GARFIMA", "GARTFIMA", ""),
+    c("", "", "GREGV", "GARMAV", "GARFIMAV", "GARTFIMAV", ""),
     # Kuma
-    c("Kumaraswamy", "KUMA", "KREG", "KARMA", "KARFIMA", ""),
-    c("", "", "KREGV", "KARMAV", "KARFIMAV", ""),
+    c("Kumaraswamy", "KUMA", "KREG", "KARMA", "KARFIMA", "KARTFIMA", ""),
+    c("", "", "KREGV", "KARMAV", "KARFIMAV", "KARTFIMAV", ""),
     # Matsu
-    c("Matsuoka", "MATSU", "MREG", "MARMA", "MARFIMA", ""),
+    c("Matsuoka", "MATSU", "MREG", "MARMA", "MARFIMA", "MARTFIMA", ""),
     # UL
-    c("Unit-Lindley", "UL", "ULREG", "ULARMA", "ULARFIMA", ""),
+    c("Unit-Lindley", "UL", "ULREG", "ULARMA", "ULARFIMA", "ULARTFIMA", ""),
     # UW
-    c("Unit-Weibull", "UW", "UWREG", "UWARMA", "UWARFIMA", ""),
-    c("", "", "UWREGV", "UWARMAV", "UWARFIMAV", "")
+    c("Unit-Weibull", "UW", "UWREG", "UWARMA", "UWARFIMA", "UWARTFIMA", ""),
+    c("", "", "UWREGV", "UWARMAV", "UWARFIMAV", "UWARTFIMAV", "")
   ),
   dimnames = list(
     NULL,
     c(
       "Distribution", "i.i.d.", "Regression",
-      "Short-Memory", "Long-Memory", "Chaotic"
+      "Short-Memory", "Long-Memory", "Tempered",
+     "Chaotic"
     )
   )
 )
@@ -46,12 +49,52 @@
 )
 
 # link names
-.current.link.names <- c("g1", "g11", "g12", "g13", "g2", "g21", "g22", "g23")
+.current.link.names <- c(
+  "g1",  # v1 = g1(mu) (not implemented yet. Need the derivatives)
+  "g11", # eta1 = g11(v1) = g11(mu) (for now)
+  "g12", # g12(y_t)
+  "g13", # here g13 = error.scale. In FORTRAN translates to rt = g13(Y_t, mu_t)
+  "g2",  # v2 = g2(nu)
+  "g21", # eta2 = g21(v2)
+  "g22", # g22(v2)
+  "g23"  # g23(rt)
+  )
 
 # extra configurations
 .default.extra.configs <- list(
-  m = 0, llk = TRUE, sco = FALSE, info = FALSE, extra = FALSE
+  m = 0,        # starting point for the llk sum
+  llk = TRUE,   # flag to compute llk
+  sco = FALSE,  # flag to compute the score vector
+  info = FALSE, # flag to compute the information matrix
+  extra = FALSE # flag to return the extra matrices
 )
+
+# information related to parameters
+.btsr.pars <- data.frame(
+    # parameter name
+    name = c("alpha", "beta", "phi", "theta", "d", "lambda", "u0"),
+    # ARFIMA model?
+    arfima = c(TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, FALSE),
+    # ARMA model?
+    arma = c(TRUE, TRUE, TRUE, TRUE, FALSE, FALSE, FALSE),
+    # regression model?
+    reg = c(TRUE, TRUE, FALSE, FALSE, FALSE, FALSE, FALSE),
+    # iid model?
+    iid = c(TRUE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE),
+    # BARC model?
+    BARC = c(TRUE, TRUE, TRUE, TRUE, FALSE, FALSE, TRUE),
+    # parameter is scalar?
+    scalar = c(TRUE, FALSE, FALSE, FALSE, TRUE, TRUE, TRUE),
+    # parameter degree (for vectors)
+    degree = c("scalar", "nreg", "p", "q", "scalar", "scalar", "scalar"),
+    # row names for the data frame
+    row.names = c("alpha", "beta", "phi", "theta", "d", "lambda", "u0")
+  )
+
+# filter some variables used frequently
+.par.arfima <- .btsr.pars[.btsr.pars$arfima, "name"]
+.par.barc <- .btsr.pars[.btsr.pars$BARC, "name"]
+.par.scalar <- .btsr.pars[.btsr.pars$scalar, "name"]
 
 # parts in the model
 .parts <- c("part1", "part2")
@@ -77,13 +120,20 @@
 )
 
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# internal function.
-# Not supposed to be called by the user.
-# Prints the current implemented models
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # Version 1.0.0:
 #  - added this function
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Print currently implemented models
+#'
+#' @description Internal function to print or plot a formatted table
+#'   containing all currently implemented models in the BTSR package.
+#'
+#' @param do.plot Logical; if `TRUE`, plots the table graphically. If
+#'   `FALSE`, prints a text version to the console.
+#'
+#' @return `NULL` (invisibly). Called for its side effect.
+#' @keywords internal
+#' @noRd
 #' @importFrom graphics lines mtext par rect text
 .BTSR.model.table <- function(do.plot = interactive()) {
   # Create text table
@@ -180,13 +230,20 @@
 }
 
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# internal function.
-# Not supposed to be called by the user.
-# Set the expected arguments that each function must return
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # Version 1.0.0:
 #  - added this function
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Get expected output names
+#'
+#' @description Internal function to set the expected arguments that
+#'   each function must return based on the provided model structure.
+#'
+#' @param model A character string specifying the model name.
+#'
+#' @return A list containing character vectors of expected argument
+#'   names (`fitted`, `eta`, `xreg`, `error`, `forecast`, `xnew`).
+#' @keywords internal
+#' @noRd
 .get.output.names <- function(model) {
   is.v <- endsWith(model, "V")
 
@@ -218,13 +275,22 @@
 
 
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# internal function.
-# Not supposed to be called by the user.
-# Set the expected arguments for each function: sim, extract and fit
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # Version 1.0.0:
 #  - added this function
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Get expected arguments by execution type
+#'
+#' @description Internal function to set the expected arguments for
+#'   each type of function: simulation (`sim`), extraction (`extract`),
+#'   and fitting (`fit`).
+#'
+#' @param type A character string indicating the execution type
+#'   (`"sim"`, `"extract"`, or `"fit"`).
+#'
+#' @return A list containing character vectors of expected arguments
+#'   categorized by configuration type.
+#' @keywords internal
+#' @noRd
 .get.arguments <- function(type) {
   fit <- type == "fit"
   sim <- type == "sim"
@@ -251,7 +317,7 @@
   }
 
   order.configs <- c("p", "q", "inf")
-  if (fit) order.configs <- c(order.configs, "d")
+  if (fit) order.configs <- c(order.configs, "d", "tempered")
 
   extra.configs <- NULL
   if (!sim) extra.configs <- c("m", "llk", "sco", "info", "extra")
@@ -272,13 +338,20 @@
 }
 
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# internal function.
-# Not supposed to be called by the user.
-# This function returns the FORTRAN code for the model
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # Version 1.0.0:
 #  - added this function
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Convert model name to FORTRAN integer code
+#'
+#' @description Internal function to map the base model name to
+#'   its corresponding integer code used by the FORTRAN subroutines.
+#'
+#' @param model A character string specifying the base model name
+#'   (e.g., `"BARFIMA"`, `"GARFIMA"`).
+#'
+#' @return An integer representing the FORTRAN code for the model.
+#' @keywords internal
+#' @noRd
 .name.to.code <- function(model) {
   # Here model is the base model
   switch(model,
@@ -293,13 +366,20 @@
 }
 
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# internal function.
-# Not supposed to be called by the user.
-# List of coefficients names
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # Version 1.0.0:
 #  - Added this function
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Get coefficient names
+#'
+#' @description Internal function to retrieve the expected list of
+#'   coefficient names for a given model type.
+#'
+#' @param type A character string specifying the model type (e.g.,
+#'   `"BARC"`, `"iid"`, `"reg"`, `"arma"`, `"arfima"`, or `"all"`).
+#'
+#' @return A character vector of coefficient names.
+#' @keywords internal
+#' @noRd
 .names.coefs <- function(type) {
   # get the type of model: iid, REG, ARMA
   if (type %in% c("BARC", "iid", "reg", "arma", "arfima", "all")) {
@@ -314,46 +394,64 @@
 
   # return the expected names
   switch(model,
-    BARC = c("alpha", "beta", "phi", "theta", "u0"),
-    iid = c("alpha"),
-    reg = c("alpha", "beta"),
-    arma = c("alpha", "beta", "phi", "theta"),
-    arfima = c("alpha", "beta", "phi", "theta", "d"),
-    all = c("alpha", "beta", "phi", "theta", "d", "u0")
+    BARC = .par.barc,
+    iid = .btsr.pars[.btsr.pars$iid, "name"],
+    reg = .btsr.pars[.btsr.pars$reg, "name"],
+    arma = .btsr.pars[.btsr.pars$arma, "name"],
+    arfima = .par.arfima,
+    all = .btsr.pars[, "name"]
   )
 }
 
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# internal function.
-# Not supposed to be called by the user.
-# Returns information on the coefficients for updating purposes
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # Version 1.0.0:
 #  - Added this function
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Get coefficient update information
+#'
+#' @description Internal function to return information regarding which
+#'   coefficients need to be updated during simulation, identifying
+#'   scalar parameters and parameter degrees.
+#'
+#' @param model A character string specifying the model name.
+#'
+#' @return A list containing `need.update` (coefficient names), `scalar`
+#'   (logical flags), and `npar.key` (degrees or `"dummy"`).
+#' @keywords internal
+#' @noRd
 .need.update <- function(model) {
   if (model != "BARC") model <- "arfima"
   need <- .names.coefs(type = model)
-  scalar <- need %in% c("alpha", "d", "u0")
-  key <- rep("dummy", length(need))
-  key[need == "beta"] <- "nreg"
-  key[need == "phi"] <- "p"
-  key[need == "theta"] <- "q"
+  scalar <- need %in% .btsr.pars[.btsr.pars$scalar, "name"]
+  key <- .btsr.pars[need, "degree"]
+  key[scalar] <- "dummy"
   return(list(need.update = need, scalar = scalar, npar.key = key))
 }
 
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# internal function.
-# Not supposed to be called by the user.
-# This function returns the current implemented models
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # Version 1.0.0:
 #  - added this function
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Get currently implemented models
+#'
+#' @description Internal function to retrieve the names of the currently
+#'   implemented models based on the specified type (e.g., base, i.i.d.,
+#'   regression, ARMA-type).
+#'
+#' @param type A character string specifying the type of models to return.
+#'   Options are `"base"`, `"iid"`, `"reg"`, `"arma"`, and `"nonu"`.
+#'   Default is `"iid"`.
+#'
+#' @return A character vector of model names.
+#' @keywords internal
+#' @noRd
 .current.models <- function(type = "iid") {
+  # identify the *ARFIMAV available models
+  # these are both, base and arma models
   w <- .btsr.models[, "Distribution"] != ""
   models <- .btsr.models[w, "Long-Memory"]
 
+  # select the model names based on type
   switch(
     EXPR = type,
     base = models,
@@ -365,13 +463,20 @@
 }
 
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# internal function.
-# Not supposed to be called by the user.
-# This function returns the type of bounds for the implemented models
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # Version 1.0.0:
 #  - added this function
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Get bound types for models
+#'
+#' @description Internal function to return the type of bounds for the
+#'   support of the specified model.
+#'
+#' @param model A character string specifying the model name.
+#'
+#' @return A character string indicating the bounds type (e.g.,
+#'   `"both"`, `"only.lower"`).
+#' @keywords internal
+#' @noRd
 .current.models.bounds <- function(model) {
   bounds <- "both"
   gam <- unname(.btsr.models[.btsr.models[, "Distribution"] == "Gamma", -1])
@@ -382,11 +487,19 @@
   return(bounds)
 }
 
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# internal function.
-# Not supposed to be called by the user.
-# Returns information on the valid links
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Get valid link functions information
+#'
+#' @description Internal function to return information regarding the
+#'   valid link functions implemented in the package, including their
+#'   FORTRAN codes and boundary constraints.
+#'
+#' @param type A character string specifying the type of information to
+#'   return. Options are `"names"`, `"code"`, `"code.base"`, or `"all"`.
+#'
+#' @return A character vector of names or a data frame containing
+#'   the requested link function information.
+#' @keywords internal
+#' @noRd
 .valid.links <- function(type = "all") {
   # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
   #  0 = polynomial/linear: a real, b real
@@ -495,15 +608,21 @@
 }
 
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# internal function.
-# Not supposed to be called by the user.
-# This function returns default lower and upper bounds for the
-# support of y and the name of required parameters for some models
-#  - KARFIMA models need update before sending to FORTRAN
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # Version 1.0.0:
 #  - added this function
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Get default distribution bounds and parameters
+#'
+#' @description Internal function to return default lower and upper
+#'   bounds for the support of `y` and the name of required parameters
+#'   for specific models.
+#'
+#' @param model A character string specifying the model name.
+#'
+#' @return A list containing `p.names` (required parameters) and
+#'   `pdist` (default range and parameter values).
+#' @keywords internal
+#' @noRd
 .dist.defaults <- function(model) {
   # required parameters that will have default values in case
   # the user does not provide
@@ -526,25 +645,44 @@
 }
 
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# internal function.
-# Not supposed to be called by the user.
-# Returns the default links, limits and default constants
-#  - g1 is a dummy argument to pass to FORTRAN
-#  - for BARC models, limits for g2, g21 and g22 are ignored.
-#  - limits for g2(nu) will be updated in FORTRAN
-#  - for KARFIMA, limits for g11 and g12 need update before sending to FORTRAN
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # Version 1.0.0:
 #  - added this function
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Get default links and constants
+#'
+#' @description Internal function to return the default link functions,
+#'   limits, and constants for a given model.
+#'   \itemize{
+#'     \item `g1` is a dummy argument to pass to FORTRAN.
+#'     \item For BARC models, limits for `g2`, `g21` and `g22` are ignored.
+#'     \item Limits for `g2(nu)` will be updated in FORTRAN.
+#'     \item For KARFIMA, limits for `g11` and `g12` need update before
+#'       sending to FORTRAN.
+#'   }
+#'
+#' @param model A character string specifying the model name.
+#' @param is.iid Logical; indicates if the model is an i.i.d. sample.
+#' @param endsV Logical; indicates if the model has time-varying
+#'   parameters (ends with "V").
+#'
+#' @return A list containing `linkg` (link names), `error.scale`, and
+#'   `lconfig` (matrix with lower, upper, ctt, and power).
+#' @keywords internal
+#' @noRd
 .links.default <- function(model, is.iid = TRUE, endsV = FALSE) {
   # default error scale for part 1 (predictive scale)
   error.scale <- 1
 
   # default links for all models
   linkg <- list(
-    g1 = "polynomial", g11 = "polynomial", g12 = "polynomial", g13 = error.scale,
-    g2 = "polynomial", g21 = "polynomial", g22 = "polynomial", g23 = "polynomial"
+    g1 = "polynomial",
+    g11 = "polynomial",
+    g12 = "polynomial",
+    g13 = error.scale,
+    g2 = "polynomial",
+    g21 = "polynomial",
+    g22 = "polynomial",
+    g23 = "polynomial"
   )
 
   # default configs for all models
@@ -593,36 +731,47 @@
   )
 }
 
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# Internal function: Used to check if theta is compatible with the map
-# selected by the user
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-#           Maps
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-#  1 = (kx)(mod 1).  k integer
-#  2 = Rafael's map.  0 <= theta <= 1
-#  3 = logistic map. 0 <= theta  <= 4
-#  4 = Manneville-Pomeau. 0 < theta < 1
-#  5 = Lasota-Mackey's map. No theta
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Get starting theta for BARC models
+#'
+#' @description Internal function to retrieve the default starting
+#'   value for the parameter `theta` based on the chaotic map selected
+#'   by the user.
+#'
+#' @param map An integer (1 to 5) specifying the chosen map:
+#'   - 1 = (kx)(mod 1),
+#'   - 2 = Rafael's map,
+#'   - 3 = logistic map,
+#'   - 4 = Manneville-Pomeau,
+#'   - 5 = Lasota-Mackey's map.
+#'
+#' @return A numeric value representing the starting `theta`.
+#' @keywords internal
+#' @noRd
 .get.barc.starting.theta <- function(map) {
-  theta <- c(3, 0.5, 3.5, 0.5, 0)
+  theta <- c(3.0, 0.5, 3.5, 0.5, 0.0)
   theta[map]
 }
 
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# internal function.
-# Not supposed to be called by the user.
-# This function provides starting values based on the link function used
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Get starting values based on link function
+#'
+#' @description Internal function to provide default starting values
+#'   for parameters based on the chosen link function and its bounds.
+#'
+#' @param link A character string specifying the link function name.
+#' @param l A numeric value specifying the lower bound (default: 0).
+#' @param u A numeric value specifying the upper bound (default: 1).
+#'
+#' @return A numeric value representing the starting value.
+#' @keywords internal
+#' @noRd
 .get.link.starting.values <- function(link, l = 0, u = 1) {
   out <- switch(link,
-    polynomial = 0,
-    logit = (u - l) / 2,
-    log = l + 1,
-    loglog = l + (u - l) * exp(-1),
-    cloglog = l + (u - l) * (1 - exp(-1)),
-    0
+    polynomial = 0.0,
+    logit = (u - l) / 2.0,
+    log = l + 1.0,
+    loglog = l + (u - l) * exp(-1.0),
+    cloglog = l + (u - l) * (1.0 - exp(-1.0)),
+    0.0
   )
   return(out)
 }

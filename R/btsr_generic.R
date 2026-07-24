@@ -374,7 +374,9 @@ NULL
 #' @export
 btsr.sim <- function(model, ...) {
   # ~~~~~~~~~~~~~~~~~~~~~~~   Models  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  # *ARTFIMAV: General model with time varying parameters and tempering (NEW).
   # *ARFIMAV: General model with time varying parameters.
+  # *ARTFIMA: Classical long memory models with nu fixed and tempering (NEW).
   # *ARFIMA: Classical long memory models with nu fixed.
   # *ARMAV: Short memory models (d = 0) with time varying parameters.
   # *ARMA: Classical short memory models (d = 0) with nu fixed.
@@ -393,20 +395,24 @@ btsr.sim <- function(model, ...) {
     .stop.with.message("The requested model is not available")
   }
 
+  # simulate a BARC model
   if (MODEL == "BARC") {
     return(.barc.sim(...))
   }
 
+  # simulate a non BARC model. 
+  # Here "model" is the user provided code.
   return(.btsr.sim(model = model, ...))
 }
-
 
 #' @rdname BTSR.functions
 #' @order 3
 #' @export
 btsr.extract <- function(model, ...) {
   # ~~~~~~~~~~~~~~~~~~~~~~~   Models  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  # *ARTFIMAV: General model with time varying parameters and tempering (NEW).
   # *ARFIMAV: General model with time varying parameters.
+  # *ARTFIMA: Classical long memory models with nu fixed and tempering (NEW).
   # *ARFIMA: Classical long memory models with nu fixed.
   # *ARMAV: Short memory models (d = 0) with time varying parameters.
   # *ARMA: Classical short memory models (d = 0) with nu fixed.
@@ -425,10 +431,13 @@ btsr.extract <- function(model, ...) {
     .stop.with.message("The requested model is not available")
   }
 
+  # extract the components of a BARC model.
   if (MODEL == "BARC") {
     return(.barc.extract(...))
   }
 
+  # extract the components of a non BARC model. 
+  # Here "model" is the user provided code.
   return(.btsr.extract(model = model, ...))
 }
 
@@ -438,7 +447,9 @@ btsr.extract <- function(model, ...) {
 #' @export
 btsr.fit <- function(model, ...) {
   # ~~~~~~~~~~~~~~~~~~~~~~~   Models  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  # *ARTFIMAV: General model with time varying parameters and tempering (NEW).
   # *ARFIMAV: General model with time varying parameters.
+  # *ARTFIMA: Classical long memory models with nu fixed and tempering (NEW).
   # *ARFIMA: Classical long memory models with nu fixed.
   # *ARMAV: Short memory models (d = 0) with time varying parameters.
   # *ARMA: Classical short memory models (d = 0) with nu fixed.
@@ -457,13 +468,15 @@ btsr.fit <- function(model, ...) {
     .stop.with.message("The requested model is not available")
   }
 
+  # fit a BARC model. 
   if (MODEL == "BARC") {
     return(.barc.fit(...))
   }
 
+  # fit a non BARC model. 
+  # Here "model" is the user provided code.
   return(.btsr.fit(model = model, ...))
 }
-
 
 #' @title Predict method for BTSR
 #'

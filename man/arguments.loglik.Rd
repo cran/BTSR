@@ -3,6 +3,10 @@
 \name{arguments.loglik}
 \alias{arguments.loglik}
 \title{Shared documentation for log-likelihood}
+\usage{
+arguments.loglik(m = NULL, llk = NULL, sco = NULL, info = NULL,
+  extra = NULL)
+}
 \arguments{
 \item{m}{a non-negative integer indicating the starting time for the sum of
 the partial log-likelihood, given by \eqn{\ell = \sum_{t = m+1}^n \ell_t}

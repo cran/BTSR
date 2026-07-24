@@ -89,6 +89,14 @@ include \code{d}, the value provided by the user is ignored.  If \eqn{\nu} is
 time-varying and a single value is provided it is assumed that \eqn{d_1 =
   d_2 = d}.}
 
+\item{tempered}{a length 1 or 2 logical vector indicating whether the
+tempering parameter \eqn{\lambda} should be included in the model either as
+a fixed or non-fixed parameter (fit only). If \code{tempered = FALSE},
+internally the value of the parameter \code{lambda} is fixed as 0. In this case,
+if \code{start} or \code{fixed.values} include \code{lambda}, the value provided by the
+user is ignored.  If \eqn{\nu} is time-varying and a single value is provided
+it is assumed that \eqn{\lambda_1 = \lambda_2 = \lambda}.}
+
 \item{ignore.start}{optional; logical value indicating whether the argument
 \code{start} should be ignored (fit only). If starting values are not provided,
 the function uses the default values and \code{ignore.start} is ignored. In case
@@ -121,14 +129,14 @@ the Section \link[=arguments.coefs]{Model coefficients}.}
 \item{fixed.lags}{optional; a list with the lags (integer values) that the
 fixed values in \code{fixed.values} correspond to (extract and fit only). The
 default is \code{fixed.lags = NULL}. For missing components, fixed values will
-are set based on \code{lags}.}
+be set based on \code{lags}.}
 
 \item{lower}{optional; list with the lower bounds for the parameters (fit
 only). Default is \code{lower = NULL}. The default is to assume that the
-parameters have no lower bound except for \code{nu}, for which de default is 0.
-Only the bounds for bounded parameters need to be specified. The format of
-\code{lower} and the arguments that can be passed through this list are the same
-as the ones for \code{start}.}
+parameters have no lower bound except for \code{nu} and \code{lambda}, for which de
+default is 0. Only the bounds for bounded parameters need to be specified.
+The format of \code{lower} and the arguments that can be passed through this
+list are the same as the ones for \code{start}.}
 
 \item{upper}{optional; list with the upper bounds for the parameters (fit
 only). Default is \code{upper = NULL}. The default is to assume that the
@@ -220,30 +228,34 @@ Internally, all models are handled by the same function and all models can be
 obtained from the more general case \code{"*ARFIMAV"}. When a particular model
 (e.g. \code{"BREG"} or \code{"BARMA"}) is invoked some default values are assumed.
 
+Introduced in version 1.1.0, the \verb{*ARTFIMAV} class generalizes the
+\verb{*ARFIMAV} class. For backward compatibility, the \verb{*ARFIMAV} class
+remains the reference class.
+
 The following table summarizes the available distributions and the
 corresponding string to generate each model type. The character \code{V} at
 the end of the string indicates that \eqn{\nu} is time-varying.
 
-\if{html}{\out{<div class="sourceCode">}}\preformatted{+--------------+--------+------------+---------+-----------+---------+
-| Distribution | i.i.d. | Regression | Short   | Long      | Chaotic |
-|              | sample |            | Memory  | Memory    |         |
-+--------------+--------+------------+---------+-----------+---------+
-| Beta         | BETA   | BREG       | BARMA   | BARFIMA   | BARC    |
-|              |        | BREGV      | BARMAV  | BARFIMAV  |         |
-+--------------+--------+------------+---------+-----------+---------+
-| Gamma        | GAMMA  | GREG       | GARMA   | GARFIMA   |         |
-|              |        | GREGV      | GARMAV  | GARFIMAV  |         |
-+--------------+--------+------------+---------+-----------+---------+
-| Kumaraswamy  | KUMA   | KREG       | KARMA   | KARFIMA   |         |
-|              |        | KREGV      | KARMAV  | KARFIMAV  |         |
-+--------------+--------+------------+---------+-----------+---------+
-| Matsuoka     | MATSU  | MREG       | MARMA   | MARFIMA   |         |
-+--------------+--------+------------+---------+-----------+---------+
-| Unit-Lindley | UL     | ULREG      | ULARMA  | ULARFIMA  |         |
-+--------------+--------+------------+---------+-----------+---------+
-| Unit-Weibull | UW     | UWREG      | UWARMA  | UWARFIMA  |         |
-|              |        | UWREGV     | UWARMAV | UWARFIMAV |         |
-+--------------+--------+------------+---------+-----------+---------+
+\if{html}{\out{<div class="sourceCode">}}\preformatted{+--------------+--------+------------+---------+-----------+------------+---------+
+| Distribution | i.i.d. | Regression | Short   | Long      | Tempered   | Chaotic |
+|              | sample |            | Memory  | Memory    |            |         |
++--------------+--------+------------+---------+-----------+------------+---------+
+| Beta         | BETA   | BREG       | BARMA   | BARFIMA   | BARTFIMA   | BARC    |
+|              |        | BREGV      | BARMAV  | BARFIMAV  | BARTFIMAV  |         |
++--------------+--------+------------+---------+-----------+------------+---------+
+| Gamma        | GAMMA  | GREG       | GARMA   | GARFIMA   | GARTFIMA   |         |
+|              |        | GREGV      | GARMAV  | GARFIMAV  | GARTFIMAV  |         |
++--------------+--------+------------+---------+-----------+------------+---------+
+| Kumaraswamy  | KUMA   | KREG       | KARMA   | KARFIMA   | KARTFIMA   |         |
+|              |        | KREGV      | KARMAV  | KARFIMAV  | KARTFIMAV  |         |
++--------------+--------+------------+---------+-----------+------------+---------+
+| Matsuoka     | MATSU  | MREG       | MARMA   | MARFIMA   | MARTFIMAV  |         |
++--------------+--------+------------+---------+-----------+------------+---------+
+| Unit-Lindley | UL     | ULREG      | ULARMA  | ULARFIMA  | ULARTFIMAV |         |
++--------------+--------+------------+---------+-----------+------------+---------+
+| Unit-Weibull | UW     | UWREG      | UWARMA  | UWARFIMA  | UWARTFIMA  |         |
+|              |        | UWREGV     | UWARMAV | UWARFIMAV | UWARTFIMAV |         |
++--------------+--------+------------+---------+-----------+------------+---------+
 }\if{html}{\out{</div>}}
 }
 
@@ -361,6 +373,10 @@ xreg <- list(part1 = "user's regressors", part2 = NULL)
 linkg <- list(g11 = "user's choice", g12 = "user's choice",
               g2 = "linear", g21 = "linear", g23 = "linear")
 }\if{html}{\out{</div>}}
+
+\strong{tempered long-memory models with \eqn{\nu} constant over time (ARTFIMA-like
+models)} (e.g. BARTFIMA, GARTFIMA,...): same as long-memory models, but adds the
+\eqn{\lambda} parameter to build the \eqn{c_k}'s coefficients.
 }
 
 \section{Reproducing Models from the Literature}{
@@ -473,7 +489,7 @@ rho = 0.5
 error.scale = 0
 }\if{html}{\out{</div>}}
 
-\item MARMA model \insertCite{pumi2025matsu}{BTSR}:
+\item MARMA model \insertCite{pumi2026matsu}{BTSR}:
 
 \if{html}{\out{<div class="sourceCode">}}\preformatted{model = "MARMA"
 error.scale = 1
@@ -560,7 +576,7 @@ the \eqn{i}th part of the model, the default behavior is to assume
 The coefficients \eqn{\{c_{ik}\}_{k\geq 0}} are defined through the relation
 (see the section \sQuote{The BTSR Structure} in \link{btsr-package})
 \deqn{
-c_i(z) := (1-L)^{-d_i}\theta_i(z) = \sum_{k = 0}^\infty c_{ik}z^k, \quad i \in \{1,2\}.
+c_i(z) := (1-e^{-\lambda_i}z)^{-d_i}\theta_i(z) = \sum_{k = 0}^\infty c_{ik}z^k, \quad i \in \{1,2\}.
 }
 where \eqn{\theta_i(z) = \sum_{k = 0}^{q_i} \theta_{ik}z^k} is the moving
 average characteristic polynomial, with order \eqn{q_i}. For practical
@@ -595,12 +611,12 @@ assumed that \eqn{p_1 = p_2 = p} (analogously, \eqn{q_1 = q_2 = q}).
 one of two ways
 \itemize{
 \item \strong{Legacy structure:} a list with optional components \code{alpha},
-\code{beta}, \code{phi}, \code{theta}, \code{d}, \code{u0} (BARC only) and required argument \code{nu}
-(except for one-parameter models such as ULARMA and MARMA).
+\code{beta}, \code{phi}, \code{theta}, \code{d}, \code{lambda}, \code{u0} (BARC only) and required
+argument \code{nu} (except for one-parameter models such as ULARMA and MARMA).
 
 \item \strong{New structure:} a list with elements \code{part1} and \code{part2}, each
 being a list with with optional components \code{alpha}, \code{beta}, \code{phi}, \code{theta},
-\code{d} and  \code{u0} (BARC only).
+\code{d}, \code{lambda} and  \code{u0} (BARC only).
 }
 
 The optional arguments in this lists are
@@ -618,6 +634,8 @@ corresponds to the mean of the distribution.
 of moving average coefficients corresponding to the MA order.
 
 \item\code{d}: a numeric value corresponding to the long memory parameter.
+
+\item\code{lambda}: a numeric value corresponding to the tempering parameter.
 
 \item \code{u0}: a numeric value in the interval \eqn{(0,1)}, corresponding to
 the value of the random variable \eqn{U_0}. See \link{BARC.functions} for
@@ -642,12 +660,16 @@ coefficients must be provided, including zeros.
 
 \item \code{theta} (non-BARC models) must be a vector of length \eqn{q} (the MA
 order), meaning all coefficients must be provided, including zeros.
+
+\item \code{lambda} is ignored if the model does not include \code{d} or \code{d = 0}.
 }
 
 \emph{Extraction:}
 \itemize{
 \item One dimensional parameters (e.g. \code{alpha}) that do not appear in
 \code{coefs} are assume to be fixed.
+
+\item \code{lambda} is ignored if the model does not include \code{d} or \code{d = 0}.
 
 \item An error message will be issued if both \code{coefs} and \code{fixed.values} are
 both empty.
@@ -664,6 +686,8 @@ is used.
 \code{start} and \code{fixed.values}.
 
 \item \code{coefs} is not used.
+
+\item \code{tempered} is ignored if \code{d = FALSE}.
 }
 
 \emph{Extraction and fitting:}
@@ -822,6 +846,8 @@ Finally, \verb{g23 = "polynomial}, with \eqn{a = 1} and \eqn{b = 2} (set in
 
 \item Particular cases (e.g., BREG, BREGV) inherit defaults from parent
 models (except iid samples).
+
+\item Tempered models have the same defaults as non-tempered ones.
 }
 
 \code{configs.linkg} if provided, it must be provided as a list with optional

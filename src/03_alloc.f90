@@ -137,7 +137,7 @@ contains
   end subroutine allocate_conditional_ts
 
   subroutine allocate_model_part(model, order, xreg, xstart, xregar, nfix, alpha, flagsb, &
-       fvbeta, flagsar, fvar, flagsma, fvma, d, part)
+       fvbeta, flagsar, fvar, flagsma, fvma, d, lambda, part)
     !*****************************************************************************************
     ! Allocates each part of the model:
     !  - parameters : allocates the parameter vectors and sets the fixed values
@@ -156,12 +156,14 @@ contains
     !  fitb   : number of unknown parameters in the beta vector (fitb <= nreg)
     !  flagsb : the lags that must be fixed in beta
     !  fvbeta : the value of the fixed parameters in beta
-    !  flagsar: the lags that must be fixed in phi
-    !  fvar   : the value of the fixed parameters in phi
-    !  flagsma: the lags that must be fixed in theta
-    !  fvma   : the value of the fixed parameters in theta
-    !  d      : if fixd = 1, the value of the parameter alpha.
+    !  flagsar: the lags that must be fixed in ar
+    !  fvar   : the value of the fixed parameters in ar
+    !  flagsma: the lags that must be fixed in ma
+    !  fvma   : the value of the fixed parameters in ma
+    !  d      : if fixd = 1, the value of the parameter d.
     !           if fixd = 0, a dummy argument.
+    !  lambda : if fixl = 1, the value of the parameter lambda.
+    !           if fixl = 0, a dummy argument.
     !  part   : indicates which part of the model is being allocated (1 or 2)
     !
     ! Input / Output
@@ -173,17 +175,19 @@ contains
     !     this variable was removed
     !   - removed the argument m
     !   - changed d == 0.0d0 to abs(d) < epsilon(1.d0)
+    ! April, 2026
+    !   - added the tempering parameter to the model
     implicit none
     type(argsModel), intent(inout) :: model
-    integer,  target, intent(in) :: order(4), nfix(5)
+    integer,  target, intent(in) :: order(4), nfix(6)
     integer,  pointer    :: nreg, p, q, inf
-    integer,  pointer    :: fixa, fixb, fixar, fixma, fixd
+    integer,  pointer    :: fixa, fixb, fixar, fixma, fixd, fixl
     integer,  intent(in) :: part, xregar
     integer,  intent(in) :: flagsb(max(1, nfix(2)))
     integer,  intent(in) :: flagsar(max(1, nfix(3)))
     integer,  intent(in) :: flagsma(max(1, nfix(4)))
     real(dp), intent(in) :: xstart(max(1, order(1)))
-    real(dp), intent(in) :: alpha, d
+    real(dp), intent(in) :: alpha, d, lambda
     real(dp), intent(in) :: fvbeta(max(1, nfix(2)))
     real(dp), intent(in) :: fvar(max(1, nfix(3)))
     real(dp), intent(in) :: fvma(max(1, nfix(4)))
@@ -198,6 +202,7 @@ contains
     fixar => nfix(3)
     fixma => nfix(4)
     fixd  => nfix(5)
+    fixl  => nfix(6)
 
     !----------------------------------------------
     ! alpha, beta, ar, ma and d
@@ -207,6 +212,7 @@ contains
     call allocate_parvec(model%pt(part)%ar, p, fixar, flagsar, fvar)
     call allocate_parvec(model%pt(part)%ma, q, fixma, flagsma, fvma)
     call allocate_parvec(model%pt(part)%d, 1, fixd, [1], [d])
+    call allocate_parvec(model%pt(part)%lambda, 1, fixl, [1], [lambda])
 
     !---------------------------------------------
     !  If d = 0 uses inf = q
@@ -223,7 +229,7 @@ contains
   end subroutine allocate_model_part
 
   subroutine allocate_model(model, n, order, y, gy, xreg1, xreg2, xstart, xregar, nfix, alpha, &
-       flagsb, fvbeta, flagsar, fvar, flagsma, fvma, d)
+       flagsb, fvbeta, flagsar, fvar, flagsma, fvma, d, lambda)
     !*****************************************************************************************
     ! Allocates the complete model. For each part
     !  - parameters : allocates the parameter vectors and sets the fixed values
@@ -250,12 +256,14 @@ contains
     !           if fita(i) = 1, a dummy argument.
     !  flagsb : matrix with two columns with the lags that must be fixed in each beta
     !  fvbeta : matrix with two columns with the value of the fixed parameters in each beta
-    !  flagsar: matrix with two columns with the lags that must be fixed in each phi
-    !  fvar   : matrix with two columns with the value of the fixed parameters in each phi
-    !  flagsma: matrix with two columns with the lags that must be fixed in each theta
-    !  fvma   : matrix with two columns with the value of the fixed parameters in each theta
+    !  flagsar: matrix with two columns with the lags that must be fixed in each ar
+    !  fvar   : matrix with two columns with the value of the fixed parameters in each ar
+    !  flagsma: matrix with two columns with the lags that must be fixed in each ma
+    !  fvma   : matrix with two columns with the value of the fixed parameters in each ma
     !  d      : if fixd = 1, the value of the parameter alpha.
     !           if fixd = 0, a dummy argument.
+    !  lambda : if fixl = 1, the value of the parameter lambda.
+    !           if fixl = 0, a dummy argument.
     !
     ! Input / Output
     !  model: input, the model's configurations pontentialy partially defined.
@@ -274,14 +282,17 @@ contains
     !  - replaced fita, fitb, fitar, fitma, fitd with nfix
     !    changed all subroutines accordingly
     !  - added pointers
+    !
+    ! Last revision: April, 2026
+    !   - added the tempering parameter to the model
     implicit none
     type(argsModel), intent(inout) :: model
-    integer,  intent(in) :: order(2,4), nfix(2,5)
+    integer,  intent(in) :: order(2,4), nfix(2,6)
     integer,  intent(in) :: n, xregar(2)
     integer,  intent(in) :: flagsb(2, maxval([1, nfix(:, 2)]))
     integer,  intent(in) :: flagsar(2, maxval([1, nfix(:, 3)]))
     integer,  intent(in) :: flagsma(2, maxval([1, nfix(:, 4)]))
-    real(dp), intent(in) :: alpha(2), d(2)
+    real(dp), intent(in) :: alpha(2), d(2), lambda(2)
     real(dp), intent(in) :: fvbeta(2, maxval([1, nfix(:, 2)]))
     real(dp), intent(in) :: fvar(2, maxval([1, nfix(:, 3)]))
     real(dp), intent(in) :: fvma(2, maxval([1, nfix(:, 4)]))
@@ -315,12 +326,14 @@ contains
        end if
        call allocate_model_part(model, order(part,:), xreg, xstart(part,1:max(1, order(part,1))), &
             xregar(part), nfix(part,:), alpha(part), flagsb(part, 1:ib), fvbeta(part, 1:ib), &
-            flagsar(part, 1:ip), fvar(part, 1:ip), flagsma(part, 1:it), fvma(part, 1:it), d(part), part)
+            flagsar(part, 1:ip), fvar(part, 1:ip), flagsma(part, 1:it), fvma(part, 1:it), &
+            d(part), lambda(part), part)
 
        !--------------------------------------------------------------
        ! setting the number of parameters for each part of the model
+       ! alpha + d + lambda + reg + ar + ma
        !--------------------------------------------------------------
-       model%pt(part)%npar = 2 + sum(order(part, 1:3)) - sum(nfix(part,:))
+       model%pt(part)%npar = 3 + sum(order(part, 1:3)) - sum(nfix(part,:))
     end do
 
     !--------------------------------------------------------------
@@ -338,63 +351,69 @@ contains
     return
   end subroutine allocate_model
 
-  subroutine allocate_deta(deta, fita, fitb, fitar, fitma, fitd, n)
+  subroutine allocate_deta(deta, fita, fitb, fitar, fitma, fitd,fitl, n)
     !*****************************************************************************************
-    ! Allocates deta/dalpha, deta/dbeta, deta/dphi, deta/dtheta and deta/dd
+    ! Allocates deta/dpar
     !*****************************************************************************************
     ! Input
     !   fita : 1 = fit alpha, 0 = alpha is known
     !   fitb : number of unknown parameters in the beta vector
-    !   fitar: number of unknown parameters in the phi (AR) vector
-    !   fitma: number of unknown parameters in the theta (MA) vector
+    !   fitar: number of unknown parameters in the ar (AR) vector
+    !   fitma: number of unknown parameters in the ma (MA) vector
     !   fitd : 1 = fit d, 0 = d is known
+    !   fitl : 1 = fit lambda, 0 = lambda is known
     !   n    : sample size
     !
     ! Output
     !   deta: allocated vectors/matrices to save the values of deta/dgamma
     !*****************************************************************************************
-    ! Last revision: July, 2023
+    ! Last revision: April, 2026
+    !   - added the tempering parameter to the model
     implicit none
     type(deta_d), intent(out) :: deta
-    integer, intent(in) :: n, fita, fitb, fitar, fitma, fitd
+    integer, intent(in) :: n, fita, fitb, fitar, fitma, fitd, fitl
 
     if (fita == 1) call safe_allocate(deta%dalpha, n, 1)
     if (fitb > 0)  call safe_allocate(deta%dbeta, n, fitb)
-    if (fitar > 0) call safe_allocate(deta%dphi, n, fitar)
-    if (fitma > 0) call safe_allocate(deta%dtheta, n, fitma)
+    if (fitar > 0) call safe_allocate(deta%dar, n, fitar)
+    if (fitma > 0) call safe_allocate(deta%dma, n, fitma)
     if (fitd == 1) call safe_allocate(deta%dd, n, 1)
+    if (fitl == 1) call safe_allocate(deta%dlambda, n, 1)
     return
   end subroutine allocate_deta
 
 
-  subroutine allocate_Us(U, fita, fitb, fitar, fitma, fitd)
+  subroutine allocate_Us(U, fita, fitb, fitar, fitma, fitd, fitl)
     !*****************************************************************************************
-    ! Allocates U(alpha), U(beta), U(phi), U(theta) and U(d)
+    ! Allocates U(alpha), U(beta), U(ar), U(ma) and U(d)
     !*****************************************************************************************
     ! Input
     !   fita : 1 = fit alpha, 0 = alpha is known
     !   fitb : number of unknown parameters in the beta vector
-    !   fitar: number of unknown parameters in the phi (AR) vector
-    !   fitma: number of unknown parameters in the theta (MA) vector
+    !   fitar: number of unknown parameters in the ar (AR) vector
+    !   fitma: number of unknown parameters in the ma (MA) vector
     !   fitd : 1 = fit d, 0 = d is known
+    !   fitl : 1 = fit lambda, 0 = lambda is known
     !
     ! Output
     !   U: allocated vectors to save the values of the score vector
     !*****************************************************************************************
-    ! Last revision: July, 2023
+    ! July, 2023
     !  - removed the argument fitnu and changed the code accordingly
+    ! Last revision: April, 2026
+    !   - added the tempering parameter to the model
     implicit none
     type(score), intent(inout) :: U
-    integer, intent(in) :: fita, fitb, fitar, fitma, fitd
+    integer, intent(in) :: fita, fitb, fitar, fitma, fitd, fitl
 
     if (fita == 1) call safe_allocate(U%Ualpha, 1)
     if (fitb > 0)  call safe_allocate(U%Ubeta, fitb)
-    if (fitar > 0) call safe_allocate(U%Uphi, fitar)
-    if (fitma > 0) call safe_allocate(U%Utheta, fitma)
+    if (fitar > 0) call safe_allocate(U%Uar, fitar)
+    if (fitma > 0) call safe_allocate(U%Uma, fitma)
     if (fitd == 1) call safe_allocate(U%Ud, 1)
+    if (fitl == 1) call safe_allocate(U%Ulambda, 1)
     return
   end subroutine allocate_Us
-
 
   subroutine allocate_SI(model, SI)
     !*****************************************************************************************
@@ -407,7 +426,8 @@ contains
     ! Output
     !  SI: allocated vectors and matrices realted to the score vector and information matrix
     !*****************************************************************************************
-    ! Last revision: July, 2023
+    ! Last revision: April, 2026
+    !   - added the tempering parameter to the model
     implicit none
     type(argsModel), intent(in) :: model
     type(argsSI), intent(out) :: SI
@@ -429,13 +449,13 @@ contains
        ! deta1_drho
        !--------------------------------------------------------------------
        call allocate_deta(SI%deta(1, 1), model%pt(1)%alpha%fit, model%pt(1)%beta%fit, &
-            model%pt(1)%ar%fit, model%pt(1)%ma%fit, model%pt(1)%d%fit, model%n)
+            model%pt(1)%ar%fit, model%pt(1)%ma%fit, model%pt(1)%d%fit, model%pt(1)%lambda%fit, model%n)
 
        !--------------------------------------------------------------------
        ! Urho
        !--------------------------------------------------------------------
-       if (model%sco == 1) call allocate_Us(SI%U(1), model%pt(1)%alpha%fit, &
-            model%pt(1)%beta%fit, model%pt(1)%ar%fit, model%pt(1)%ma%fit, model%pt(1)%d%fit)
+       if (model%sco == 1) call allocate_Us(SI%U(1), model%pt(1)%alpha%fit, model%pt(1)%beta%fit, &
+         model%pt(1)%ar%fit, model%pt(1)%ma%fit, model%pt(1)%d%fit, model%pt(1)%lambda%fit)
     end if
 
     if (model%pt(2)%npar == 0) return
@@ -443,20 +463,20 @@ contains
     !--------------------------------------------------------------------
     ! deta2_drho
     !--------------------------------------------------------------------
-    if (model%pt(1)%npar > 0) call allocate_deta(SI%deta(2, 1), model%pt(1)%alpha%fit, &
-         model%pt(1)%beta%fit, model%pt(1)%ar%fit, model%pt(1)%ma%fit, model%pt(1)%d%fit, model%n)
+    if (model%pt(1)%npar > 0) call allocate_deta(SI%deta(2, 1), model%pt(1)%alpha%fit, model%pt(1)%beta%fit,&
+       model%pt(1)%ar%fit, model%pt(1)%ma%fit, model%pt(1)%d%fit, model%pt(1)%lambda%fit, model%n)
 
     !--------------------------------------------------------------------
     ! deta2_dlambda
     !--------------------------------------------------------------------
-    call allocate_deta(SI%deta(2, 2), model%pt(2)%alpha%fit, &
-         model%pt(2)%beta%fit, model%pt(2)%ar%fit, model%pt(2)%ma%fit, model%pt(2)%d%fit, model%n)
+    call allocate_deta(SI%deta(2, 2), model%pt(2)%alpha%fit, model%pt(2)%beta%fit, model%pt(2)%ar%fit,&
+      model%pt(2)%ma%fit, model%pt(2)%d%fit, model%pt(2)%lambda%fit, model%n)
 
     !--------------------------------------------------------------------
     ! Ulambda
     !--------------------------------------------------------------------
-    if (model%sco == 1) call allocate_Us(SI%U(2), model%pt(2)%alpha%fit, &
-         model%pt(2)%beta%fit, model%pt(2)%ar%fit, model%pt(2)%ma%fit, model%pt(2)%d%fit)
+    if (model%sco == 1) call allocate_Us(SI%U(2), model%pt(2)%alpha%fit, model%pt(2)%beta%fit, &
+       model%pt(2)%ar%fit, model%pt(2)%ma%fit, model%pt(2)%d%fit, model%pt(2)%lambda%fit)
     return
   end subroutine allocate_SI
 

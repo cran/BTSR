@@ -1,8 +1,17 @@
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# internal function.
-# Not supposed to be called by the user.
-# This function validate parameters and assign defaults
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Validate distribution parameters and assign defaults
+#'
+#' @description Internal function to validate distribution-specific parameters.
+#'   If a required parameter is missing from the user input, it assigns the
+#'   default value and issues a warning message.
+#'
+#' @param model A character string specifying the model name.
+#' @param p.names A character vector of parameter names to be validated.
+#' @param pdist A numeric vector or list containing the default values.
+#' @param param.list A list containing the user-provided parameter values.
+#'
+#' @return An updated vector or list containing the validated parameter values.
+#' @keywords internal
+#' @noRd
 .check.dist.parameters <- function(model, p.names, pdist, param.list) {
   # if there are no parameters to update, return the default values
   if (is.null(p.names)) {
@@ -30,11 +39,22 @@
   return(pdist)
 }
 
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# internal function.
-# Not supposed to be called by the user.
-# Checks if the data has any NA and if it is the the correct range.
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Check time series data for missing values and range
+#'
+#' @description Internal function to check if the observed time series data
+#'   contains any missing values (`NA`) and if all observations fall within
+#'   the specified lower and upper bounds.
+#'
+#' @param yt A numeric vector containing the observed time series data.
+#' @param lower A numeric value specifying the lower bound for the data.
+#' @param upper A numeric value specifying the upper bound for the data.
+#' @param openIC A logical vector of length 2 indicating if the interval is
+#'   open (`TRUE`) or closed (`FALSE`) at the lower and upper bounds.
+#'
+#' @return Returns an empty list if checks pass. Otherwise, stops execution
+#'   with an error message.
+#' @keywords internal
+#' @noRd
 .check.data <- function(yt, lower, upper, openIC) {
   out <- list()
 
@@ -67,11 +87,18 @@
   return(out)
 }
 
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# internal function.
-# Not supposed to be called by the user.
-# Check if the coefficient is missing and set the value to zero
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Format the regressor matrix or list
+#'
+#' @description Internal function to check the structure of the provided
+#'   regressors (`xreg`) and convert it to the expected nested list
+#'   format (`part1` and `part2`). If `NULL`, sets it to an empty list.
+#'
+#' @param xreg A matrix, data frame, or list containing the regressors.
+#'
+#' @return A list with elements `part1` and `part2` containing the
+#'   formatted regressors.
+#' @keywords internal
+#' @noRd
 #' @importFrom stats setNames
 .check.xreg.format <- function(xreg) {
   # set default value
@@ -93,11 +120,22 @@
   return(xreg)
 }
 
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# internal function.
-# Not supposed to be called by the user.
-# Check the structure and provides default initial values for xreg.start
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Check and initialize regressor starting values
+#'
+#' @description Internal function to check the structure and provide default
+#'   initial values for the regressors (`xreg.start`) if they are missing
+#'   or need to be inferred from the data.
+#'
+#' @param xreg.start A list, matrix, or data frame of initial values.
+#' @param p An integer vector specifying the AR order for each part.
+#' @param xregar A logical vector indicating if regressors are included
+#'   in the AR part for each model component.
+#' @param xreg A formatted list of regressor matrices.
+#' @param nreg An integer vector indicating the number of regressors.
+#'
+#' @return A formatted list of initialized starting values for `xreg`.
+#' @keywords internal
+#' @noRd
 .check.xreg.start <- function(xreg.start, p, xregar, xreg, nreg) {
   # Check if the required structure is provided
   xreg.start <- .check.xreg.format(xreg.start)
@@ -128,12 +166,20 @@
   return(xreg.start)
 }
 
-
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# internal function.
-# Not supposed to be called by the user.
-# This function checks the compatibility of beta and xreg
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Check compatibility of beta coefficients and regressors
+#'
+#' @description Internal function to verify if the provided list of
+#'   coefficients for the regressors (`beta`) matches the expected
+#'   number of regressors (`nreg`) for each part of the model.
+#'
+#' @param beta A list containing the `beta` coefficients for each model part.
+#' @param nreg An integer vector indicating the number of regressors
+#'   for each part.
+#'
+#' @return `TRUE` if the sizes are compatible. Otherwise, execution
+#'   stops with an error message.
+#' @keywords internal
+#' @noRd
 .check.size.beta <- function(beta, nreg) {
   for (k in 1:length(nreg)) {
     key <- paste0("part", k)
@@ -162,15 +208,23 @@
   return(TRUE)
 }
 
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# internal function.
-# Not supposed to be called by the user.
-# This function
-#   - checks and converts the coefficients to the new format
-#   - sets default values based on the model
-# type indicates if the object is a list of coefficients, lower/upper bounds,
-# lags, fixed.values or fixed.lags
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Check and format coefficient-related lists
+#'
+#' @description Internal function to check the structure of lists containing
+#'   coefficients, bounds, lags, or fixed values. It converts older legacy
+#'   formats to the new `part1`/`part2` nested list format and sets default
+#'   values based on the specified model.
+#'
+#' @param model A character string specifying the model name.
+#' @param object A list of coefficients, bounds, lags, or fixed values.
+#' @param type A character string indicating the type of the object
+#'   (e.g., `"coefs"`, `"lags"`, `"fixed.values"`).
+#' @param is.coef Logical; indicates if the object is the main coefficient list.
+#' @param is.sim Logical; indicates if the check is for a simulation.
+#'
+#' @return A correctly formatted nested list with elements `part1` and `part2`.
+#' @keywords internal
+#' @noRd
 .check.coefs.defaults <- function(model, object, type = "generic",
                                   is.coef = FALSE, is.sim = FALSE) {
   # check if any value is provided
@@ -272,11 +326,26 @@
   return(object)
 }
 
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# Internal function.
-# Not supposed to be called by the user.
-# Perform a sequence of testes and set some default values
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Perform general checks on all coefficient configurations
+#'
+#' @description Internal function to perform a comprehensive sequence of
+#'   tests on the coefficient lists (`coefs`, `lags`, `fixed.values`,
+#'   `fixed.lags`), update orders (`p`, `q`, `nreg`), and set default
+#'   values required before fitting or simulating a model.
+#'
+#' @param model A character string specifying the model name.
+#' @param coefs.configs A list containing `coefs`, `lags`, `fixed.values`,
+#'   and `fixed.lags`.
+#' @param order A list containing the model orders (`p`, `q`, `d`, etc.).
+#' @param type A character string indicating the execution type
+#'   (`"fit"`, `"sim"`, or `"extract"`).
+#' @param ignore.coef Logical; if `TRUE`, user-provided starting values
+#'   are ignored (used during model fitting).
+#'
+#' @return A list containing the validated and updated `order`, `xregar`,
+#'   `coefs`, `lags`, `fixed.values`, `fixed.lags`, and `fitd`.
+#' @keywords internal
+#' @noRd
 .check.coefs <- function(model, coefs.configs, order, type, ignore.coef = FALSE) {
   is.fit <- type == "fit"
   is.sim <- type == "sim"
@@ -286,11 +355,11 @@
   # - to fit a model, both can be null since the check is done before
   #   computing starting values
   if (!is.fit &&
-    is.null(coefs.configs$coefs) &&
-    is.null(coefs.configs$fixed.values)) {
+      is.null(coefs.configs$coefs) &&
+      is.null(coefs.configs$fixed.values)) {
     msg1 <- ifelse(is.sim,
-      " Please provide the following:",
-      " Please provide at least one of the following:"
+                   " Please provide the following:",
+                   " Please provide at least one of the following:"
     )
     .stop.with.message(
       paste0(
@@ -372,14 +441,19 @@
     } else {
       # check if d must be included in the model.
       #  - if not: set d as fixed value and equal to zero
-      #            remove d from coefs list
+      #            remove d from coefs list.
+      #            The same holds for lambda.
       #  - if yes: d cannot be fixed and estimated at the same time.
       part <- .parts
       for (i in 1:length(part)) {
         key <- part[i]
         if (order$d[i] == FALSE) {
           fixed.values[[key]]$d <- 0
-          if (!ignore.coef) coefs[[key]]$d <- NULL
+          fixed.values[[key]]$lambda <- 0
+          if (!ignore.coef) {
+            coefs[[key]]$d <- NULL
+            coefs[[key]]$lambda <- NULL
+          }
         } else {
           check <- !is.null(fixed.values[[key]]$d)
           check <- check && !is.null(coefs[[key]]$d)
@@ -469,46 +543,54 @@
 
   return(list(
     order = or, xregar = xregar, coefs = coefs, lags = lags,
-    fixed.values = fixed.values, fixed.lags = fixed.lags, fitd = order$d
+    fixed.values = fixed.values, fixed.lags = fixed.lags,
+    fitd = order$d
   ))
 }
 
-
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# internal function.
-# Not supposed to be called by the user.
-# This function checks if the link object has the correct format and
-# all the elements needed:
-#  - version 0.0.x: link is a vector
-#  - version 1.0.x: link must be a list and have the elements
-#                   g11, g12, g2, g21 and g22
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Check the format of the link object
+#'
+#' @description Internal function to verify if the provided link object
+#'   has the correct format and contains all required elements. It handles
+#'   both legacy vector formats and the newer list format containing
+#'   `g11`, `g12`, `g2`, `g21`, and `g22`.
+#'
+#' @param link A list, character string, or vector of link functions.
+#' @param is.config Logical; if `TRUE`, indicates the object is a
+#'   configuration list rather than a list of link names.
+#'
+#' @return A formatted list of link functions.
+#' @keywords internal
+#' @noRd
 .check.link.format <- function(link, is.config = FALSE) {
+  # if the object is null, nothing to be done
   if (is.null(link)) {
-    return(list())
+    return(setNames(
+      vector("list", length(.current.link.names)),
+      .current.link.names
+    ))
   }
 
   #  For compatibility with the previous version of the package:
   #   - if link is a character or a two character vector
   #   - if configs is a vector of size 1 or 2.
+  #  Convert to a list and return.
+  #  Use .check.link.elements to add default values
   if (!("list" %in% class(link))) {
-    if (length(link) == 1) link <- list(link, link)
-    if (length(link) == 2) {
-      link <- as.list(link)
-      names(link) <- c("g11", "g12")
-      other <- .current.link.names[!.current.link.names %in% c("g11", "g12")]
-      if (is.config) {
-        link[other] <- 1
-      } else {
-        link[other] <- "linear"
-      }
-      return(link)
+    if (length(link) > 2) {
+      .stop.with.message(paste0(
+        " The legacy format for 'linkg' only accepts",
+        "\n a character vector of length 1 or 2."))
     }
-  }
-
-  if (is.config) {
+    if (length(link) == 1) link <- list(link, link)
+    if (length(link) == 2) link <- as.list(link)
+    names(link) <- c("g11", "g12")
     return(link)
   }
+
+  # if the object is a configs list, no need to check names
+  if (is.config) return(link)
+
   # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
   # check the arguments
   # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -526,13 +608,22 @@
   return(link)
 }
 
-
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# internal function.
-# Not supposed to be called by the user.
-# Checks if the linkg object has all elements
-# and sets some defaults based on the model
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Check link elements and set defaults
+#'
+#' @description Internal function to ensure the `linkg` object contains
+#'   all necessary elements. If elements are missing, it copies from
+#'   existing ones or sets default values based on the model.
+#'
+#' @param model A character string specifying the model name.
+#' @param link A list of provided link functions.
+#' @param configs A list of link configurations (e.g., `power`, `ctt`).
+#' @param lk.default A list containing default link functions.
+#' @param cf.default A list containing default link configurations.
+#' @param escale A numeric value specifying the error scale.
+#'
+#' @return A list containing the updated `link` and `configs` objects.
+#' @keywords internal
+#' @noRd
 .check.link.elements <- function(model, link, configs, lk.default, cf.default, escale) {
   # update escale.
   if (!is.null(escale)) lk.default$g13 <- escale
@@ -624,12 +715,20 @@
   return(list(link = lk.default, configs = cf.default))
 }
 
-
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# internal function.
-# Not supposed to be called by the user.
-# Checks if the link can be evaluated
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Check if link functions can be evaluated
+#'
+#' @description Internal function to check if the provided link functions
+#'   are mathematically compatible with the domain of the selected model
+#'   (e.g., checking if functions depend on boundaries when the domain is
+#'   unbounded or strictly positive).
+#'
+#' @param model A character string specifying the model name.
+#' @param link A list containing the selected link functions.
+#' @param allow.any A logical vector indicating if any link can be used.
+#'
+#' @return `TRUE` if compatible. Otherwise, stops with an error message.
+#' @keywords internal
+#' @noRd
 .check.link.eval <- function(model, link, allow.any) {
   # Here model is the particular model
 
@@ -769,11 +868,20 @@
   return(TRUE)
 }
 
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# internal function.
-# Not supposed to be called by the user.
-# Checks compatibility
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Perform general checks on link configurations
+#'
+#' @description Internal function that orchestrates the format, element,
+#'   and evaluation checks for the link functions. It also converts the
+#'   legacy structures to the new nested list format.
+#'
+#' @param model A character string specifying the model name.
+#' @param link A list containing the link settings and configurations.
+#' @param lk.default A list with the default links and configurations.
+#' @param allow.any A logical vector indicating if any link is allowed.
+#'
+#' @return A list containing the validated `link` and `configs`.
+#' @keywords internal
+#' @noRd
 .check.link <- function(model, link, lk.default, allow.any) {
   # check and convert the link to the new list format
   linkg <- .check.link.format(link$linkg)
@@ -783,6 +891,7 @@
   link$configs.linkg$power <- .check.link.format(
     link = link$configs.linkg$power, is.config = TRUE
   )
+
   if (model == "BARC") {
     linkg[["h"]] <- link$linkh
     a <- link$configs.linkh[["ctt"]]
@@ -791,7 +900,8 @@
     if (!is.null(b)) link$configs.linkg$power[["h"]] <- b
   }
 
-  # check if all elements are present. Set missing elements to default values
+  # check if all elements are present.
+  # Set missing elements to default values (for both, link and configs)
   link <- .check.link.elements(
     model = model, link = linkg, configs = link$configs.linkg,
     lk.default = lk.default$linkg, cf.default = lk.default$configs.linkg,
@@ -805,24 +915,27 @@
   if (length(w) > 0) {
     base <- .get.base.model(model)
     nome <- switch(base,
-      BARFIMA = "SIP1",
-      GARFIMA = "SIP0",
-      "polynomial"
+                   BARFIMA = "SIP1",
+                   GARFIMA = "SIP0",
+                   "polynomial"
     )
     ctt <- switch(base,
-      BARFIMA = 1,
-      GARFIMA = 0,
-      1
+                  BARFIMA = 1,
+                  GARFIMA = 0,
+                  1
     )
-    link[w] <- nome
-    configs$ctt[[w]] <- ctt
-    configs$power[[w]] <- 1
+    for (i in w) {
+      link[[i]] <- nome
+      configs$ctt[[i]] <- ctt
+      configs$power[[i]] <- 1
+    }
   }
 
-  w <- which(link == "SIP" & configs$ctt == 0)
-  if (length(w) > 0) link[w] <- "SIP0"
-  w <- which(link == "SIP" & configs$ctt == 1)
-  if (length(w) > 0) link[w] <- "SIP1"
+  nm <- names(link)
+  lk <- unlist(link)
+  ctt <- unlist(configs$ctt)
+  for (k in nm[lk == "SIP" & ctt == 0]) link[[k]] <- "SIP0"
+  for (k in nm[lk == "SIP" & ctt == 1]) link[[k]] <- "SIP1"
 
   # check if the link can be evaluated for the current model
   ok <- .check.link.eval(model = model, link = link, allow.any = allow.any)
@@ -830,18 +943,24 @@
   return(list(link = link, configs = configs))
 }
 
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# Internal function: Used to check if theta is compatible with the map
-# selected by the user
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-#           Maps
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-#  1 = (kx)(mod 1).  k integer
-#  2 = Rafael's map.  0 <= theta <= 1
-#  3 = logistic map. 0 <= theta  <= 4
-#  4 = Manneville-Pomeau. 0 < theta < 1
-#  5 = Lasota-Mackey's map. No theta
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Check compatibility of map and theta for BARC models
+#'
+#' @description Internal function to verify if the parameter `theta`
+#'   is compatible with the selected map for BARC (chaotic) models.
+#'   Available maps are:
+#'   - 1 = (kx)(mod 1) (k integer),
+#'   - 2 = Rafael's map (0 <= theta <= 1),
+#'   - 3 = logistic map (0 <= theta <= 4),
+#'   - 4 = Manneville-Pomeau (0 < theta < 1),
+#'   - 5 = Lasota-Mackey's map (No theta).
+#'
+#' @param map An integer specifying the chosen map (1 to 5).
+#' @param theta A numeric vector containing the map parameters.
+#'
+#' @return A list containing the validated `map`, `theta`, and `r`
+#'   (the required length of theta).
+#' @keywords internal
+#' @noRd
 .check.map <- function(map, theta) {
   if ((map != 5) && is.null(theta)) {
     .stop.with.message(" 'theta' is missing with no default")
@@ -874,11 +993,19 @@
   invisible(list(map = as.integer(map), theta = theta[1:r], r = as.integer(r)))
 }
 
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# internal function.
-# Not supposed to be called by the user.
-# Checks the lower and upper limits for theta in BARC models
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Check bounds for theta in BARC models
+#'
+#' @description Internal function to check and fix the lower and upper
+#'   limits for the parameter `theta` based on the selected chaotic
+#'   map in BARC models.
+#'
+#' @param map An integer specifying the chosen map.
+#' @param lower A numeric value/vector for the lower bound of `theta`.
+#' @param upper A numeric value/vector for the upper bound of `theta`.
+#'
+#' @return A list containing the validated `lower` and `upper` limits.
+#' @keywords internal
+#' @noRd
 .check.lu.theta <- function(map, lower, upper) {
   maps <- .barc.maps
 

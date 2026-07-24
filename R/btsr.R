@@ -74,9 +74,11 @@
 #'
 #'  \insertRef{pumi2025ul}{BTSR}
 #'
-#'  \insertRef{pumi2025matsu}{BTSR}
+#'  \insertRef{pumi2026matsu}{BTSR}
 #'
 #'  \insertRef{prass2025}{BTSR}
+#'
+#'  \insertRef{pumi2026artfima}{BTSR}
 #'
 #' @useDynLib BTSR, .registration=TRUE
 #'

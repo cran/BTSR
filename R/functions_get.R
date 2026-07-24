@@ -1,3 +1,7 @@
+#***********************************************************************
+# Version 1.0.0:
+#  - added this function
+#***********************************************************************
 #' @title
 #' Retrieve Default Arguments for BTSR Package Functions
 #'
@@ -29,9 +33,13 @@
 #' @export
 #' @importFrom utils getFromNamespace
 get.defaults <- function(fun) {
+  # Access the BTSR package namespace directly.
+  # This lets us retrieve internal/non-exported functions too.
   ns <- getNamespace("BTSR")
   f <- try(get(fun, envir = ns), silent = TRUE)
 
+  # Try to get the function object whose name is stored in `fun`
+  # Example: fun = "BARFIMA.fit"
   if (inherits(f, "try-error")) {
     stop(fun, " is not a function in the BTSR package")
   }
@@ -39,55 +47,91 @@ get.defaults <- function(fun) {
     stop(fun, " is not a function")
   }
 
+  # Extract formal arguments and defaults
+  # Returns a pairlist like formals(lm)
   args <- formals(f)
 
+  # Detect whether this is one of the main methods:
+  # *.sim, *.extract, *.fit
   check <- c(
     endsWith(fun, ".sim"),
     endsWith(fun, ".extract"),
     endsWith(fun, ".fit")
   )
+
+  # If it is one of those methods AND not BARC AND not btsr generic,
+  # we may want to inherit defaults from BARFIMA equivalent.
   if (any(check) & !startsWith(fun, "BARC") & !startsWith(fun, "btsr")) {
+    # Detect V versions: *V.sim, *V.extract, *V.fit
     check2 <- c(
       endsWith(fun, "V.sim"),
       endsWith(fun, "V.extract"),
       endsWith(fun, "V.fit")
     )
 
+    # Logic:
+    # If current function is not BARFIMA itself,
+    # OR it is BARFIMAV variant,
+    # then use BARFIMA counterpart as reference template.
     if (!startsWith(fun, "BARFIMA") || any(check2)) {
+      # Which suffix matched? (1=sim, 2=extract, 3=fit)
       w <- which(check)
+
+      # Build BARFIMA equivalent function name
+      # Example: GARTFIMA.fit -> BARFIMA.fit
       f2 <- paste0("BARFIMA", c(".sim", ".extract", ".fit")[w])
+
+      # Retrieve template function
       f2 <- get(f2, envir = ns)
 
+      # Get template formals
       args2 <- formals(f2)
+
+      # Replace matching arguments with current function defaults
+      # Keeps BARFIMA argument order/structure
       args2[names(args)] <- args
       args <- args2
+
+      # For sim/extract remove "..."
       if (w %in% c(1, 2)) args <- args[names(args) != "..."]
     }
   }
 
+  # Helper to convert each default value into readable text
   format_default <- function(x) {
+    # Empty symbol means no default supplied
     if (is.name(x) && as.character(x) == "") {
       return("(no default)")
     }
 
+    # Special formatting for list defaults
     if (is.list(x)) {
+      # Empty list
       if (length(x) == 0) {
         return("list()")
       }
 
+      # Format each list element
       elements <- character(length(x))
       for (i in seq_along(x)) {
+        # Keep names if present
         nm <- if (is.null(names(x))) "" else paste0(names(x)[i], " = ")
+
+        # Avoid recursive ugly printing for nested lists
         val <- if (is.list(x[[i]])) "(list)" else deparse(x[[i]])
         elements[i] <- paste0(nm, val)
       }
       return(paste0("list(", paste(elements, collapse = ", "), ")"))
     }
 
+    # Default formatting for scalars/calls/expressions
     txt <- paste(deparse(x), collapse = " ")
+
+    # Compress multiple spaces
     gsub("\\s+", " ", txt)
   }
 
+  # Build table object returned invisibly
   arg_table <- data.frame(
     Argument = names(args),
     Default = sapply(args, format_default),
@@ -95,12 +139,16 @@ get.defaults <- function(fun) {
   )
 
   # Calculate column widths
+  # Compute width of first column dynamically
+  # Width of second header label only
   arg_width <- max(nchar("Argument"), nchar(arg_table$Argument))
   def_width <- nchar("Default")
 
   # Print header with optimized underline length
   cat("\n")
   cat(format("Argument", width = arg_width), " ", "Default\n")
+
+  # Underline separator
   cat(rep("-", arg_width), "  ", rep("-", def_width + 2), "\n", sep = "")
 
   # Print each argument
@@ -108,29 +156,38 @@ get.defaults <- function(fun) {
     arg <- format(arg_table$Argument[i], width = arg_width)
     def <- arg_table$Default[i]
 
+    # Simple empty list case
     if (def == "list()") {
       cat(arg, " : list()\n", sep = "")
       next
     }
 
+    # Multi-element list printed vertically
     if (grepl("^list\\(", def)) {
       elements <- strsplit(sub("^list\\((.*)\\)$", "\\1", def), ", ")[[1]]
 
       if (length(elements) == 1) {
         cat(arg, " : list(", elements[1], ")\n", sep = "")
       } else {
+        # First line
         cat(arg, " : list(", elements[1], ",\n", sep = "")
+        # Middle lines
         for (j in 2:(length(elements) - 1)) {
           cat(rep(" ", arg_width), "        ", elements[j], ",\n", sep = "")
         }
+        # Last line
         cat(rep(" ", arg_width), "        ", elements[length(elements)], ")\n", sep = "")
       }
     } else {
+      # Wrap long defaults to fit console width
       def_lines <- strwrap(def,
         width = getOption("width") - arg_width - 3,
         indent = 0, exdent = 0
       )
+
+      # First line
       cat(arg, " : ", def_lines[1], "\n", sep = "")
+      # Continuation lines
       if (length(def_lines) > 1) {
         for (line in def_lines[-1]) {
           cat(rep(" ", arg_width), " : ", line, "\n", sep = "")
@@ -139,53 +196,89 @@ get.defaults <- function(fun) {
     }
   }
 
+  # Return data.frame invisibly
   invisible(arg_table)
 }
 
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# internal function.
-# Performs several checks to make sure that
-# the correct type of variables will be passed to FORTRAN
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#***********************************************************************
+# Version 1.0.0:
+#  - merged functions that process sim and fit outputs
+#
+# Version 1.1.0:
+#  - added the tempered parameter
+#***********************************************************************
+#' @title Process and format FORTRAN output
+#'
+#' @description Internal function to process the raw output list returned by
+#'   the FORTRAN subroutines. For simulations, it removes the burn-in period.
+#'   For fitted models, it assigns the appropriate S3 classes, handles
+#'   convergence errors, extracts residuals, formats the forecasts, and
+#'   structures the log-likelihood, score, and information matrices.
+#'
+#' @param model A character string specifying the model name.
+#' @param obj A list containing the raw output from the FORTRAN subroutine.
+#' @param type A character string indicating the execution type, either
+#'   `"sim"` for simulation or `"fit"` for model fitting.
+#' @param configs A list of configurations used during the execution.
+#' @param debug Logical; if `TRUE`, appends the raw FORTRAN output to the
+#'   final returned object for debugging purposes.
+#'
+#' @return A structured list containing the processed model output.
+#' @keywords internal
+#' @noRd
 .get.model.output <- function(model, obj, type, configs, debug) {
-  is.sim <- type == "sim"
-  is.fit <- type == "fit"
-  is.barc <- model == "BARC"
+  # Flags for object type
+  is.sim <- type == "sim" # simulation output
+  is.fit <- type == "fit" # fitted model output
+  is.barc <- model == "BARC" # special chaotic model
 
-  # update configs values
+  # Update selected configuration values using values returned by Fortran
+  # lconfig = link configs
+  # order   = model orders (not used for BARC)
   nm <- c("lconfig")
   if (!is.barc) nm <- c("order", nm)
   configs[nm] <- obj[nm]
 
-  # check if there was any problem in FORTRAN
+  # Detect convergence / runtime problems from Fortran
+  # For simulation/extract:
+  #   conv > 0 means error
+  # For fit:
+  #   conv > 2 means error
+  # If fit code = 1, object may still be usable.
   if ((!is.fit && obj$conv > 0) || (is.fit && obj$conv > 2)) {
     obj$model <- model
+
+    # Translate numeric code to readable message
     obj$message <- .code.to.message(
       code = obj$conv, method = configs$control$method
     )
+
     # if type = "fit" and code = 1, do not break the code
+    # Mark object as try-error but still return it
     class(obj) <- c("try-error", class(obj))
     return(invisible(obj))
   }
 
-  # define start and end for each time series based on the type of object
+  # Define start and end for each time series based on the type of object
+  # Simulations may include burn-in period
   ini <- ifelse(is.sim, configs$burn + 1, 1)
   end <- ifelse(is.sim, configs$burn + configs$n, configs$n)
 
+  # Main observed/generated series
   yt <- obj$ts[ini:end, "yt"]
-  if (is.sim && !configs$complete) {
-    # if complete = TRUE returns the full model.
-    #   - for the general model, there is nothing to do
-    #   - if nu is fixed, part2 is constant. In this case, fix the output for
-    #     compatibility with previous versions
-    # otherwise only yt is returned.
 
+  # Fast return for simulation when complete = FALSE
+  # Only return simulated series instead of full object
+  if (is.sim && !configs$complete) {
     class(yt) <- c(class(yt), tolower(.get.base.model(model)))
     return(invisible(yt))
   }
 
+  # Initialize output object
   out <- list(model = model)
 
+  # Optional debug mode:
+  # append raw Fortran output before returning
   debug <- ifelse(is.null(debug), FALSE, debug)
   if (debug) {
     on.exit(
@@ -197,17 +290,30 @@ get.defaults <- function(fun) {
     )
   }
 
+  # Add model class
   class(out) <- c(class(out), tolower(.get.base.model(model)))
+
+  # Extra classes for fitted objects
   if (is.fit) {
     class(out) <- c(class(out), "btsr")
+
+    # Determine whether d is active/fixed
     if (is.barc) {
       d <- FALSE
+      tempered <- FALSE
     } else {
       d <- !(configs$d$nfix == 1 & configs$d$fvalues == 0)
+      tempered <- !(configs$lambda$nfix == 1 & configs$lambda$fvalues == 0)
     }
+
+    # Save call-like structure used for print methods
     out$call <- .print.call(
-      model = model, p = configs$order[, "p"], q = configs$order[, "q"],
-      d = d, nreg = configs$order[, "nreg"]
+      model = model,
+      p = configs$order[, "p"],
+      q = configs$order[, "q"],
+      d = d,
+      tempered = tempered,
+      nreg = configs$order[, "nreg"]
     )
     out$n <- configs$n
   }
@@ -342,10 +448,21 @@ get.defaults <- function(fun) {
   return(out)
 }
 
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# internal function.
-# Extract the necessary arguments to pass to FORTRAN
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Extract configurations for prediction
+#'
+#' @description Internal function to extract and update the necessary
+#'   arguments from a fitted model object to pass to the FORTRAN
+#'   prediction subroutines.
+#'
+#' @param obj A list representing the fitted model object, containing
+#'   configurations and time series data.
+#' @param newdata A data frame or matrix containing new regressor data
+#'   for out-of-sample prediction.
+#' @param nnew An integer specifying the number of out-of-sample steps.
+#'
+#' @return An updated list with formatted variables and flags for FORTRAN.
+#' @keywords internal
+#' @noRd
 .get.predict.configs <- function(obj, newdata, nnew) {
   # Update the object to get the variables to pass to FORTRAN
   nms <- names(obj)
@@ -402,11 +519,26 @@ get.defaults <- function(fun) {
   return(obj)
 }
 
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# internal function.
-# Performs several checks to make sure that
-# the correct type of variables will be passed to FORTRAN
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#***********************************************************************
+# Version 1.0.0:
+#  - merged the functions that process sim and fit outputs
+#***********************************************************************
+#' @title Prepare model configurations for FORTRAN
+#'
+#' @description Internal function that acts as the main data preparation
+#'   engine before calling FORTRAN. It orchestrates several steps, including
+#'   retrieving model defaults, validating distribution parameters, checking
+#'   the observed time series, formatting regressors, processing link
+#'   functions, and computing starting values and parameter bounds.
+#'
+#' @param model A character string specifying the model name.
+#' @param mc A list containing user-provided arguments and configurations.
+#' @param type A character string indicating the execution type, either
+#'   `"sim"` for simulation or `"fit"` for model fitting.
+#'
+#' @return A list containing the validated and formatted configurations.
+#' @keywords internal
+#' @noRd
 #' @importFrom stats setNames
 .get.model.configs <- function(model, mc, type) {
   is.sim <- type == "sim"
@@ -444,7 +576,9 @@ get.defaults <- function(fun) {
     order.configs$q <- .barc.maps$r[.barc.maps$map == out$map]
   }
 
-  # Setting yt related configurations
+  # Process the observed time series (yt) and its configurations.
+  # For fitting, this validates the data range against the theoretical
+  # support of the chosen distribution and checks for missing values.
   if (is.sim) {
     # - final sample size and burn-in (must be integer)
     out$n <- ifelse(is.null(series$n), 1L, as.integer(series$n))
@@ -495,9 +629,16 @@ get.defaults <- function(fun) {
     ignore.coef <- is.null(coefs.configs$start)
 
     # - check if d = TRUE/FALSE is provided
+    # - here out$fitd = FALSE for BARC models and TRUE otherwise
     if (is.null(order.configs$d)) order.configs$d <- out$fitd
     if (length(order.configs$d) == 1) {
       order.configs$d <- c(order.configs$d, order.configs$d)
+    }
+
+    # - for now, if missing, set tempered as TRUE
+    if (is.null(order.configs$tempered)) order.configs$tempered <- TRUE
+    if (length(order.configs$tempered) == 1) {
+      order.configs$tempered <- c(order.configs$tempered, order.configs$tempered)
     }
   }
 
@@ -514,7 +655,9 @@ get.defaults <- function(fun) {
 
   # update d = TRUE/FALSE after checking user provided starting values
   # (in case they exist) and fixed values
+  # udpate tempered accordingly
   out$fitd <- coefs.configs$fitd
+  out$tempered <- order.configs$tempered & coefs.configs$fitd
   out$order <- coefs.configs$order
   xregar <- coefs.configs$xregar
   out$xregar <- as.integer(xregar)
@@ -529,36 +672,43 @@ get.defaults <- function(fun) {
     )
   }
 
-  # Link configurations
-  #  - check link and update defaults (if necessary)
-  #  - save the list with link names
-  #  - convert to FORTRAN format
+  # Process Link configurations:
+  #  - Validates user-provided links against the mathematical domain.
+  #  - Sets default link functions for missing ones based on the model.
+  #  - Converts link names into integer codes recognized by FORTRAN.
   if (model == "BARC") {
-    allow.any <- TRUE
+    allow.any <- c(TRUE, TRUE)
   } else {
     allow.any <- apply(
-      out$order[, c("nreg", "p", "q")], 1, function(x) sum(x) == 0
+      cbind(out$order[, c("nreg", "p", "q")], as.integer(out$fitd)),
+      1,
+      function(x) sum(x) == 0
     )
   }
+
   temp <- .check.link(
     model = model,
     link = link.configs,
     lk.default = list(
       linkg = out$linkg,
       configs.linkg = list(
-        ctt = out$lconfig[, "ctt"], power = out$lconfig[, "power"]
+        ctt = as.list(out$lconfig[, "ctt"]),
+        power = as.list(out$lconfig[, "power"])
       )
     ),
     allow.any = allow.any
   )
   linkg <- temp$link
   configs.linkg <- temp$configs
+  configs.linkg$checked <- TRUE
+
   out$linkg <- c(
     g13 = .convert.escale(escale = linkg$g13),
     .convert.link(linkg[names(linkg) != "g13"])
   )
-  out$lconfig[names(temp$configs$ctt), "ctt"] <- temp$configs$ctt
-  out$lconfig[names(temp$configs$power), "power"] <- temp$configs$power
+
+  out$lconfig[names(temp$configs$ctt), "ctt"] <- unlist(temp$configs$ctt)
+  out$lconfig[names(temp$configs$power), "power"] <- unlist(temp$configs$power)
 
   # check if the bounds for mu and y need update
   if (!all(out$pdist[1:2] == out$lconfig["g11", 1:2])) {
@@ -588,10 +738,12 @@ get.defaults <- function(fun) {
         series$xreg[[.parts[i]]] <- out$xreg[[.parts[i]]]
       }
     }
+
     coefs.configs$coefs <- coefs.start(
       model = model, xreg = series$xreg, yt = series$yt, y.start = out$y.start,
       y.lower = out$pdist[["y.lower"]], y.upper = out$pdist[["y.upper"]],
-      p = out$order[, "p"], d = out$fitd, map = out$map, q = out$order[, "q"],
+      p = out$order[, "p"], d = out$fitd, tempered = out$tempered,
+      map = out$map, q = out$order[, "q"],
       linkg = linkg[.current.link.names], configs.linkg = configs.linkg,
       lags = coefs.configs$lags, fixed.values = coefs.configs$fixed.values,
       fixed.lags = coefs.configs$fixed.lags
@@ -647,6 +799,19 @@ get.defaults <- function(fun) {
     }
   }
 
+  # final check to make sure that nu > 0.
+  # if the model has nu and it is not time varying, alpha must be positive.
+  if (is.fit){ 
+    has.nu <- !(.get.base.model(model) %in% .current.models("nonu"))
+    if(has.nu && !endsWith(model, "V")){    
+      nu <- c(coefs.configs$coefs$part2$alpha, coefs.configs$fixed.values$part2$alpha)
+      if(!(any(nu > 0))) {
+        .stop.with.message(" 'nu' is missing with no default")
+      }
+    }
+  }
+    
+    
   # organizing the values to be passed to FORTRAN
   temp <- .convert.coefs(
     model = model, order = out$order, is.sim = is.sim,
@@ -713,35 +878,54 @@ get.defaults <- function(fun) {
   invisible(out)
 }
 
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# internal function.
-# Not supposed to be called by the user.
-# This function checks the input name and finds the base model
-#  - long-memory models:
-#    *ARFIMAV: General model with time varying parameters.
-#    *ARFIMA: Classical long memory models with nu fixed.
-#
-#  - short-memory models:
-#    *ARMAV: Short memory models (d = 0) with time varying parameters.
-#    *ARMA: Classical short memory models (d = 0) with nu fixed.
-#
-#  - regression models:
-#    *REGV: Classical regression model with time varying parameters.
-#    *REG: Classical regression model with nu fixed.
-#
-#  - iid samples:
-#    BETA, GAMMA, etc.: iid samples.
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Find the base model name
+#'
+#' @description Internal function to check the input model name and find
+#'   the base model.
+#'
+#' @param model A character string. The input can be any of the following:
+#'   \itemize{
+#'     \item \strong{tempered models:}
+#'       `*ARTFIMAV`: General tempered model with time varying parameters.
+#'       `*ARTFIMA`: Classical tempered models with nu fixed.
+#'
+#'     \item \strong{long-memory models:}
+#'       `*ARFIMAV`: General long memory model with time varying parameters.
+#'       `*ARFIMA`: Classical long memory models with nu fixed.
+#'
+#'     \item \strong{short-memory models:}
+#'       `*ARMAV`: Short memory models (d = 0) with time varying parameters.
+#'       `*ARMA`: Classical short memory models (d = 0) with nu fixed.
+#'
+#'     \item \strong{regression models:}
+#'       `*REGV`: Classical regression model with time varying parameters.
+#'       `*REG`: Classical regression model with nu fixed.
+#'
+#'     \item \strong{iid samples:}
+#'       `BETA`, `GAMMA`, etc.: iid samples.
+#'   }
+#'
+#' @return A character string. The base model is either `"BARC"` or one of
+#'   the "long-memory" models in the `.btsr.models` object.
+#' @keywords internal
+#' @noRd
 .get.base.model <- function(model) {
+  # if model = BARC nothing to be done
   if (model == "BARC") {
     return(model)
   }
 
+  # Available codes:
+  #  - any ARMA, ARFIMA, ARTFIMA type
+  #  - any regression type
+  #  - any iid type
+  #    we need to add IID at the end otherwise "UL" will match more than one option
   msl <- .current.models("arma")
   mreg <- .current.models("reg")
   miid <- paste0(.current.models("iid"), "IID")
-
   model <- paste0(model[1], "IID")
+
+  # find which one matches the input
   MODEL <- startsWith(
     model,
     c(
@@ -757,10 +941,18 @@ get.defaults <- function(fun) {
   return(MODEL)
 }
 
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# Internal function.
-# Finds the type of the model for printing purposes
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Find the model type for printing
+#'
+#' @description Internal function to determine the general type of a
+#'   model (e.g., `"ARMA"`, `"REG"`, or `"iid"`) for formatting and
+#'   printing purposes.
+#'
+#' @param model A character string specifying the model name.
+#'
+#' @return A character string representing the model type: `"ARMA"` for
+#'   time series models, `"REG"` for regression models, or `"iid"`.
+#' @keywords internal
+#' @noRd
 .get.model.type <- function(model) {
   if (model == "BARC") {
     return("ARMA")
@@ -790,10 +982,17 @@ get.defaults <- function(fun) {
   return(MODEL)
 }
 
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# Internal function.
-# Finds the type of the model for printing purposes
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Find the distribution name for printing
+#'
+#' @description Internal function to extract the underlying distribution
+#'   name associated with a given model for printing purposes.
+#'
+#' @param model A character string specifying the model name.
+#'
+#' @return A character string representing the base distribution
+#'   (e.g., `"BETA"`).
+#' @keywords internal
+#' @noRd
 .get.dist.name <- function(model) {
   if (model == "BARC") {
     return("BETA")
@@ -812,11 +1011,18 @@ get.defaults <- function(fun) {
   return(MODEL)
 }
 
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# internal function.
-# Not supposed to be called by the user.
-# Get model configurations to pass to FORTRAN
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Get model configurations for FORTRAN
+#'
+#' @description Internal function to retrieve the default configurations
+#'   (such as distribution parameters, link functions, and FORTRAN codes)
+#'   for a specified model.
+#'
+#' @param model A character string specifying the model name.
+#'
+#' @return A list containing model settings including `fitd`, `code`,
+#'   and distribution/link defaults.
+#' @keywords internal
+#' @noRd
 .get.model.settings <- function(model) {
   # check if is iid before conversion
   is.iid <- model %in% .current.models("iid")
@@ -829,7 +1035,7 @@ get.defaults <- function(fun) {
   # find the base model
   if (fitd) {
     model <- .get.base.model(model)
-    fitd <- c(fitd, fitd)
+    fitd <- c(TRUE, TRUE)
   }
 
   out <- list(
@@ -848,11 +1054,20 @@ get.defaults <- function(fun) {
   return(out)
 }
 
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# internal function.
-# Not supposed to be called by the user.
-# Returns information on a given link (or list of links)
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#' @title Get link function information
+#'
+#' @description Internal function to retrieve information or integer codes
+#'   for a given link function (or list of links) to be passed to FORTRAN
+#'   or used in internal checks.
+#'
+#' @param link A character string or list/vector of link function names.
+#' @param only.code Logical; if `TRUE`, returns only the integer codes.
+#'   If `FALSE`, returns the complete information.
+#'
+#' @return A list containing numeric `codes` if `only.code = TRUE`, or
+#'   a data frame with complete link details otherwise.
+#' @keywords internal
+#' @noRd
 .get.link.info <- function(link, only.code = FALSE) {
   # in case a list of names is given
   link <- unlist(link)

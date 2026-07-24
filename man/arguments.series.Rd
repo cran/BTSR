@@ -3,6 +3,11 @@
 \name{arguments.series}
 \alias{arguments.series}
 \title{Shared documentation for the time series}
+\usage{
+arguments.series(n = NULL, nnew = NULL, burn = NULL, yt = NULL,
+  y.start = NULL, rho = NULL, y.lower = NULL, y.upper = NULL,
+  vt.start = NULL, e2.start = NULL)
+}
 \arguments{
 \item{n}{the sample size of the output time series \code{yt} after burn-in
 (simulation only). Default is \code{n = 1}.}

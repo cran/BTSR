@@ -4,8 +4,8 @@ module base
   !  This module contains the base subroutines
   !
   !    Y ~ f(y | mu, nu),  gnu = g(nu)
-  !    g11(mu) = a1 + X1 * b1 + sum(phi1 * [g12(y) - X1 * b1 * I(X1ar)]) + sum(ck1 * r)      (part1)
-  !    g21(gnu) = a2 + X2 * b2 + sum(phi2 * [g22(gnu) - X2 * b2 * I(X2ar)]) + sum(ck2 * r2)  (part2)
+  !    g11(mu) = a1 + X1 * b1 + sum(ar1 * [g12(y) - X1 * b1 * I(X1ar)]) + sum(ck1 * r)      (part1)
+  !    g21(gnu) = a2 + X2 * b2 + sum(ar2 * [g22(gnu) - X2 * b2 * I(X2ar)]) + sum(ck2 * r2)  (part2)
   !
   !-------------------------------------------------------------------------------------------------
   use alloc       ! allocation subroutines
@@ -366,46 +366,53 @@ contains
   !                         Subroutines related to polinomials
   !
   !-------------------------------------------------------------------------------------------------
-  subroutine pi_f(d, inf, pik)
+  subroutine pi_f(d, lambda, inf, pik)
     !---------------------------------------------------------------------------------------
     !  coeficients of
-    !           pik(z) = (1 - z)^{ - d}
+    !           pik(z) = (1 - e^(\lambda)z)^{ - d}
     !                  = sum_{k = 0}^infty pi_k * z^k
     !---------------------------------------------------------------------------------------
     ! Input
-    !   d  : fractional order
-    !   inf: trunction point
+    !   d      : fractional order
+    !   lambda : tempering parameter
+    !   inf    : trunction point
     !
     ! Output
     !   pik: the coefficients pi_k, for k = 0, ..., Inf
     !---------------------------------------------------------------------------------------
-    ! Last revision: February, 2025
+    ! February, 2025
     !  - changed d == 0 for abs(d) < epsilon(1.d0)
+    !
+    ! Last revision: April, 2026
+    !  - added the tempering parameter lambda
     implicit none
     integer,  intent(in)  :: inf
-    real(dp), intent(in)  :: d
+    real(dp), intent(in)  :: d, lambda
     real(dp), intent(out) :: pik(0:inf)
     integer :: j
+    real(dp) :: alpha
     pik = 0.d0
     pik(0) = 1.d0
     ! check if d is zero
     if (abs(d) < epsmch) return
+    alpha = exp(-lambda)
     do j = 1, inf
-       pik(j) = pik(j - 1) * (j - 1 + d) / j
+       pik(j) = alpha * pik(j - 1) * (j - 1 + d) / j
     end do
     return
   end subroutine pi_f
 
-  subroutine vc_f1(d, q, theta, inf, ck)
+  subroutine vc_f1(d, lambda, q, theta, inf, ck)
     !---------------------------------------------------------------------------------------
     !  coeficients of
-    !               ck(z) = theta(z) * (1 - z)^{ - d}
+    !               ck(z) = theta(z) * (1 - e^(-lambda)z)^{ - d}
     !                     = sum_{j = 0}^infty c_k * z^k
     !  where
     !                c_k = sum_{i=0}^{min{k, q}} theta_i * pik_(k - i)
     !---------------------------------------------------------------------------------------
     ! Input
     !   d    : fractional order
+    !   lambda: tempering parameter
     !   q    : degree of theta(z)
     !   theta: (1, theta_1, ..., theta_q), the coefficients of theta(z)
     !   inf  : truncation point
@@ -413,11 +420,14 @@ contains
     ! Output
     !   ck: the coefficients c_k, k = 1, ..., inf
     !---------------------------------------------------------------------------------------
-    ! Last revision: February, 2025
+    ! February, 2025
     !  - changed d == 0 for abs(d) < epsilon(1.d0)
+    !
+    ! Last revision: April, 2026
+    !  - added the tempering parameter lambda
     implicit none
     integer,   intent(in)  :: inf, q
-    real (dp), intent(in)  :: d
+    real (dp), intent(in)  :: d, lambda
     real (dp), intent(in)  :: theta(0:q)
     real (dp), intent(out) :: ck(0:inf)
     real (dp) :: pik(0:inf)
@@ -431,7 +441,7 @@ contains
        return
     end if
 
-    call pi_f(d, inf, pik)
+    call pi_f(d, lambda, inf, pik)
     do k = 0, q
        do i = 0, k
           ck(k) = ck(k) + pik(k - i) * theta(i)
@@ -447,29 +457,31 @@ contains
 
   subroutine vc_f2(model, vc, part)
     !---------------------------------------------------------------------------------------
-    ! Computes the coefficients of (1 - L)^{-d}
+    ! Computes the coefficients of (1 - e^(lambda)L)^{-d}
     !---------------------------------------------------------------------------------------
     ! Input
     !   model: the model's configurations
     !   part: which part of the model needs initialization
     !
     ! Output
-    !  vc: the coefficients of (1 - L)^{ - d}
+    !  vc: the coefficients of (1 - e^(lambda)L)^{ - d}
     !---------------------------------------------------------------------------------------
     ! March, 2025: added this subroutine
+    !
+    ! Last revision: April, 2026
+    !  - added the tempering parameter lambda
     implicit none
     type(argsModel), intent(in) :: model
     integer,  intent(in)  :: part
     real(dp), intent(out) :: vc(0:model%pt(part)%inf)
-    real(dp) :: theta(0:model%pt(part)%ma%length)
+    real(dp) :: ma(0:model%pt(part)%ma%length)
 
-    theta(0) = 1.d0
-    if (model%pt(part)%ma%length > 0) theta(1:model%pt(part)%ma%length) = model%pt(part)%ma%cf
-    call vc_f1(model%pt(part)%d%cf(1), model%pt(part)%ma%length, theta, model%pt(part)%inf, vc)
-
+    ma(0) = 1.d0
+    if (model%pt(part)%ma%length > 0) ma(1:model%pt(part)%ma%length) = model%pt(part)%ma%cf
+    call vc_f1(model%pt(part)%d%cf(1), model%pt(part)%lambda%cf(1), model%pt(part)%ma%length, &
+     ma, model%pt(part)%inf, vc)
     return
   end subroutine vc_f2
-
 
   !-------------------------------------------------------------------------------------------------
   !
@@ -478,7 +490,7 @@ contains
   !
   !-------------------------------------------------------------------------------------------------
   subroutine mu_calc(n, yt, g2start, g11y, g12y, nreg, xreg, xstart, mu, eta, error, &
-       alpha, beta, p, phi, xregar, inf, vc, m, argsLg)
+       alpha, beta, p, ar, xregar, inf, vc, m, argsLg)
     !---------------------------------------------------------------------------------------
     ! Calculates conditional time series mu using a ARMA-type structure
     !---------------------------------------------------------------------------------------
@@ -494,7 +506,7 @@ contains
     !   alpha  : intercept
     !   beta   : coefficients for the regressors
     !   p      : order of AR polinomial
-    !   phi    : the AR coefficients
+    !   ar    : the AR coefficients
     !   xregar : 0 = xreg is included only in the intercept
     !            1 = xreg is also included in the AR part.
     !   inf    : trunction point for infinite sums
@@ -517,7 +529,7 @@ contains
     real(dp), intent(out) :: mu(n), eta(n), error(n)
     real(dp), intent(in)  :: yt(n), g2start, g11y(n), g12y(n)
     real(dp), intent(in)  :: xreg(n, max(1, nreg)), xstart(max(1, nreg))
-    real(dp), intent(in)  :: alpha, phi(max(1, p)), beta(max(1, nreg)), vc(0:inf)
+    real(dp), intent(in)  :: alpha, ar(max(1, p)), beta(max(1, nreg)), vc(0:inf)
     integer  :: t, j, rev
     real(dp) :: a, b
     real(dp) :: xb, g12ytemp
@@ -549,7 +561,7 @@ contains
              ! check if xreg is used in AR recursion and update xb
              if (xregar == 1 .and. nreg > 0) xb = sum(xreg(t - j, :) * beta)
           end if
-          eta(t) = eta(t) + (g12ytemp - xb) * phi(j)
+          eta(t) = eta(t) + (g12ytemp - xb) * ar(j)
        end do
 
        do j = 1, min(t - 1, inf)
@@ -574,7 +586,7 @@ contains
   end subroutine mu_calc
 
   subroutine nu_calc(n, error, e2, e2start, nreg, xreg, xstart, wt, gwt, g22gw, g2start, eta, &
-       alpha, beta, p, phi, xregar, inf, vc, m, argsLg)
+       alpha, beta, p, ar, xregar, inf, vc, m, argsLg)
     !---------------------------------------------------------------------------------------
     ! Calculates the conditional time series gnut and nut using a ARMA-type structure
     !---------------------------------------------------------------------------------------
@@ -589,7 +601,7 @@ contains
     !   alpha  : intercept
     !   beta   : coefficients for the regressors
     !   p      : order of AR polinomial
-    !   phi    : the AR coefficients
+    !   ar    : the AR coefficients
     !   xregar : 0 = xreg is included only in the intercept
     !            1 = xreg is also included in the AR part.
     !   inf    : trunction point for infinite sums
@@ -618,7 +630,7 @@ contains
     integer,  intent(in)  :: m, n, nreg, p, inf, xregar
     real(dp), intent(in)  :: error(n), e2start, g2start
     real(dp), intent(in)  :: xreg(n, max(1, nreg)), xstart(max(1, nreg))
-    real(dp), intent(in)  :: phi(max(1, p)), beta(max(1, nreg))
+    real(dp), intent(in)  :: ar(max(1, p)), beta(max(1, nreg))
     real(dp), intent(in)  :: alpha, vc(0:inf)
     real(dp), intent(out) :: wt(n), gwt(n), g22gw(n), eta(n), e2(n)
     real(dp) :: error2(-inf:n), g22, xb
@@ -649,7 +661,7 @@ contains
              ! check if xreg is used in AR recursion
              if (xregar == 1 .and. nreg > 0) xb = sum(xreg(t - j, :) * beta)
           end if
-          eta(t) = eta(t) + (g22 - xb) * phi(j)
+          eta(t) = eta(t) + (g22 - xb) * ar(j)
        end do
 
        do j = 1, inf
@@ -970,19 +982,23 @@ contains
     !          on exit, updates SI, an argsSI object containing the values
     !          of deta_{1t}/drho_j
     !---------------------------------------------------------------------------------------
-    ! Last revision: March, 2025
+    ! March, 2025
     !  - added pointers
+    !
+    ! Last revision: April, 2026
+    !   - added the tempering parameter to the model
+    !   - fixed a wrong column assignment in dbeta1
+    !     (previous code was using jj instead of j)
     implicit none
-    type(argsModel), target, intent(in) :: model
+    type(argsModel), target, intent(inout) :: model
     real(dp), intent(in)  :: vc(0:model%pt(1)%inf)
-    integer  :: i, j, jj,  k, t, n1, n2
+    integer  :: i, j, jj, k, t
     real(dp) :: soma, drdeta, a
     real(dp) :: pik(0:min(model%pt(1)%inf, model%n - 1))
     real(dp) :: difdg(0:min(model%pt(1)%inf, model%n - 1))
     integer, pointer :: es, m, n, inf
-    integer, pointer :: fita, fitb, fitar, fitma, fitd
-    real(dp), pointer :: dalpha1(:), dd1(:)
-    real(dp), pointer :: dbeta1(:,:), dphi1(:,:), dtheta1(:,:)
+    real(dp), pointer :: dalpha1(:), dd1(:), dlambda1(:)
+    real(dp), pointer :: dbeta1(:,:), dar1(:,:), dma1(:,:)
 
     !--------------------------------------------------------------
     ! If part 1 is fixed, there is no calculation to be done here
@@ -992,11 +1008,6 @@ contains
     n   => model%n
     m   => model%m
     inf => model%pt(1)%inf
-    fita  => model%pt(1)%alpha%fit
-    fitb  => model%pt(1)%beta%fit
-    fitar => model%pt(1)%ar%fit
-    fitma => model%pt(1)%ma%fit
-    fitd  => model%pt(1)%d%fit
 
     ! error scale
     es => model%pt(1)%linkg(4)%link
@@ -1007,9 +1018,10 @@ contains
     !--------------------------------------------------------------
     ! compute vc and start the recurrency
     !--------------------------------------------------------------
-    if (fitma + fitd > 0) then
-       call pi_f(model%pt(1)%d%cf(1), min(inf, n - 1), pik)
-       if(fitd > 0) then
+    jj = model%pt(1)%ma%fit + model%pt(1)%d%fit + model%pt(1)%lambda%fit
+    if (jj > 0) then
+       call pi_f(model%pt(1)%d%cf(1), model%pt(1)%lambda%cf(1), min(inf, n - 1), pik)
+       if(model%pt(1)%d%fit > 0) then
           a = digamma(model%pt(1)%d%cf(1))
           do i = 0, min(inf, n-1)
              difdg(i) = digamma(model%pt(1)%d%cf(1) + i) - a
@@ -1017,10 +1029,8 @@ contains
        end if
     end if
 
-    n1 = 1
-    n2 = fita
     ! alpha
-    if (n2 >= n1) then
+    if (model%pt(1)%alpha%fit > 0) then
        !
        ! diff(t) = 1 + sum(ck * dr/deta1 * diff(t - k))
        !
@@ -1035,12 +1045,10 @@ contains
        end do
     end if
 
-    n1 = n2 + 1
-    n2 = n2 + fitb
     ! betas
-    if (n2 >= n1) then
+    if (model%pt(1)%beta%fit > 0) then
        !
-       ! diff(t) = x(t, j) - sum(phi(k) * x(t - k, j)) + sum(c(k) * dr/deta1 * diff(t - k))
+       ! diff(t) = x(t, j) - sum(ar(k) * x(t - k, j)) + sum(c(k) * dr/deta1 * diff(t - k))
        !
        dbeta1 => model%SI%deta(1, 1)%dbeta
        dbeta1 = 0.d0
@@ -1056,70 +1064,64 @@ contains
              end if
              do k = 1, min(t - 1, inf)
                 if (es == 0) drdeta = -model%SI%T(1)%z(t - k)
-                dbeta1(t, j) = dbeta1(t, j) + vc(k) * drdeta * dbeta1(t - k, jj)
+                dbeta1(t, j) = dbeta1(t, j) + vc(k) * drdeta * dbeta1(t - k, j)
              end do
           end do
        end do
     end if
 
-    n1 = n2 + 1
-    n2 = n2 + fitar
-    ! phis
-    if (n2 >= n1) then
+    ! ars
+    if (model%pt(1)%ar%fit > 0) then
        !
        ! diff(t) = g12(y(t - j)) - I_X*X(t - j) * b -  sum(ck * dr/deta1 * diff(t - k))
        !
-       dphi1 => model%SI%deta(1, 1)%dphi
-       dphi1 = 0.d0
+       dar1 => model%SI%deta(1, 1)%dar
+       dar1 = 0.d0
        do j = 1,  model%pt(1)%ar%fit
           jj = model%pt(1)%ar%lags(j)  ! j-th non-fixed lag
           do t =  max((jj + 1), (m  + 1)), n   ! so that t - jj > 0
-             dphi1(t, j) =  model%cts(1)%gi2(t - jj)
+             dar1(t, j) =  model%cts(1)%gi2(t - jj)
              if (model%cts(1)%xregar == 1) then
                 do i = 1, model%cts(1)%nreg  ! if nreg = 0 does not enter the loop
-                   dphi1(t, j) = dphi1(t, j) - model%cts(1)%xreg(t - jj, i) * model%pt(1)%beta%cf(i)
+                   dar1(t, j) = dar1(t, j) - model%cts(1)%xreg(t - jj, i) * model%pt(1)%beta%cf(i)
                 end do
              end if
              do k = 1, min(t - 1, inf)
                 if (es == 0) drdeta = -model%SI%T(1)%z(t - k)
-                dphi1(t, j) = dphi1(t, j) + vc(k) * drdeta * dphi1(t - k, j)
+                dar1(t, j) = dar1(t, j) + vc(k) * drdeta * dar1(t - k, j)
              end do
           end do
        end do
     end if
 
-    n1 = n2 + 1
-    n2 = n2 + fitma
-    ! thetas
-    if (n2 >= n1) then
+    ! mas
+    if (model%pt(1)%ma%fit > 0) then
        !
        ! diff(t) = sum(pik(k - s) * r(t - k), k = s, ..., infty) +  sum(ck * dr/deta1 * diff(t - k))
        !
-       dtheta1 => model%SI%deta(1, 1)%dtheta
-       dtheta1 = 0.d0
+       dma1 => model%SI%deta(1, 1)%dma
+       dma1 = 0.d0
        do j = 1, model%pt(1)%ma%fit  !if q > 0, then vc(k) is different from zero for some k =1, ..., inf
           jj = model%pt(1)%ma%lags(j)  ! j-th non-fixed lag
           do t = (m  + 1), n
              do k = 1, min(t - 1, (jj - 1))
                 if (es == 0) drdeta = -model%SI%T(1)%z(t - k)
-                dtheta1(t, j) = dtheta1(t, j) + vc(k) * drdeta * dtheta1(t - k, j)
+                dma1(t, j) = dma1(t, j) + vc(k) * drdeta * dma1(t - k, j)
              end do
              do k = jj, min(t - 1, inf)
                 if (es == 0) drdeta = -model%SI%T(1)%z(t - k)
-                dtheta1(t, j) =  dtheta1(t, j) +  pik(k - jj) * model%cts(1)%et(t - k) &
-                     + vc(k) * drdeta * dtheta1(t - k, j)
+                dma1(t, j) =  dma1(t, j) +  pik(k - jj) * model%cts(1)%et(t - k) &
+                     + vc(k) * drdeta * dma1(t - k, j)
              end do
           end do
        end do
     end if
 
-    n1 = n2 + 1
-    n2 = n2 + fitd
     ! d
-    if (n2 >= n1) then
+    if (model%pt(1)%d%fit > 0) then
        !
        ! diff(t) = sum(r(t - k) * s(k)) +  sum(ck * dr/deta1 * diff(t - k)),
-       !  where s(k) = sum(theta(i) * pi(k - i) * digamas(i))
+       !  where s(k) = sum(ma(i) * pi(k - i) * digamas(i))
        !
        dd1 => model%SI%deta(1, 1)%dd(:, 1)
        dd1 = 0.d0
@@ -1127,7 +1129,7 @@ contains
           do k = 1, min(t - 1, inf)
              ! i = 0
              soma = pik(k) * difdg(k)
-             do i = 1, min(k, model%pt(1)%ma%length) ! theta(0) = 1. If q = 0 does not enter the loop
+             do i = 1, min(k, model%pt(1)%ma%length) ! ma(0) = 1. If q = 0 does not enter the loop
                 soma = soma + model%pt(1)%ma%cf(i) * pik(k - i) * difdg(k - i)
              end do
              if (es == 0) drdeta = -model%SI%T(1)%z(t - k)
@@ -1135,8 +1137,83 @@ contains
           end do
        end do
     end if
+
+    ! lambda
+    if (model%pt(1)%lambda%fit > 0) then
+       !
+       ! diff(t) = sum(r(t - k) * s(k)) +  sum(ck * dr/deta1 * diff(t - k)),
+       !  where s(k) = sum(ma(i) * pi(k - i) * (i - k))
+       !
+       dlambda1 => model%SI%deta(1, 1)%dlambda(:, 1)
+       dlambda1 = 0.d0
+       do t = (m  + 1), n
+          do k = 1, min(t - 1, inf)
+             ! i = 0
+             soma = -pik(k) * k
+             do i = 1, min(k, model%pt(1)%ma%length) ! ma(0) = 1. If q = 0 does not enter the loop
+                soma = soma + model%pt(1)%ma%cf(i) * pik(k - i) * (i - k)
+             end do
+             if (es == 0) drdeta = -model%SI%T(1)%z(t - k)
+             dlambda1(t) = dlambda1(t) + model%cts(1)%et(t - k) * soma + vc(k) * drdeta * dlambda1(t - k)
+          end do
+       end do
+    end if
     return
   end subroutine deta1_drho
+
+  subroutine deta2_drho_generic(model, vc, dgdr, dgg, src, npar, dest)
+    !---------------------------------------------------------------------------------------
+    ! Updates a derivative block with multiple columns (matrix case)
+    !
+    ! Recursion:
+    !   dest(t,j) = sum ar(k) * dgg(t-k) * dest(t-k,j)
+    !             + sum vc(k)  * dgdr(t-k) * drdeta * src(t-k,j)
+    !
+    ! Input
+    !   model: model configuration object
+    !   vc   : MA(infinity) coefficients
+    !   dgdr : g'_23(r_t)
+    !   dgg  : g'_22(.) / g'_21(.)
+    !   src  : source derivative block from part 1
+    !   npar : number of parameters to be updated
+    !
+    ! Input/Output
+    !   dest : updated derivative block in part 2
+    !---------------------------------------------------------------------------------------
+    ! Last revision: April, 2026
+    !   - added this subroutine to simplify computations in the main subroutine
+    implicit none
+    type(argsModel), intent(in) :: model
+    integer, intent(in) :: npar
+    real(dp), intent(in)    :: vc(0:model%pt(2)%inf)
+    real(dp), intent(in)    :: dgdr(model%n), dgg(model%n)
+    real(dp), intent(in)    :: src(model%n, npar)
+    real(dp), intent(inout) :: dest(model%n, npar)
+
+    real(dp) :: drdeta
+    integer  :: j, t, k
+
+    ! error scale
+    ! dr/deta =  -1, if es = 0;
+    !           -T1, if es = 1.
+    drdeta = -1.d0
+
+    dest = 0.d0
+    do j = 1, npar
+       do t = (model%m + 1), model%n
+          ! 0 < t < p2
+          do k = 1, min(t - 1, model%pt(2)%ar%length)
+             dest(t, j) = dest(t, j) + model%pt(2)%ar%cf(k) * dgg(t - k) * dest(t - k, j)
+          end do
+          ! p2 <= t <= n
+          do k = 1, min(t - 1, model%pt(2)%inf)
+             if (model%pt(1)%linkg(4)%link == 0) drdeta = -model%SI%T(1)%z(t - k)
+             dest(t, j) = dest(t, j) + vc(k) * dgdr(t - k) * drdeta * src(t - k, j)
+          end do
+       end do
+    end do
+    return
+  end subroutine deta2_drho_generic
 
   subroutine deta2_drho(model, vc)
     !---------------------------------------------------------------------------------------
@@ -1150,51 +1227,35 @@ contains
     !          on exit, updates SI, an argsSI object containing the values
     !          of deta_{2t}/drho_j
     !---------------------------------------------------------------------------------------
-    ! Last revision: March, 2025
+    ! March, 2025
     !  - added pointers
     !  - replaced 2 * r by g23'(r)
+    !
+    ! Last revision: April, 2026
+    !   - added the tempering parameter to the model
     implicit none
-    type(argsModel), target, intent(in) :: model
+    type(argsModel), intent(inout) :: model
     real(dp), intent(in)  :: vc(0:model%pt(2)%inf)
     real(dp) :: drdeta
     real(dp) :: dgdr(model%n), dgg(model%n)
-    integer  :: j, k, t, n1, n2
-    integer, pointer :: es, m, n, inf
-    integer, pointer :: fita, fitb, fitar, fitma, fitd
-    real(dp), pointer :: dalpha1(:), dd1(:)
-    real(dp), pointer :: dbeta1(:,:), dphi1(:,:), dtheta1(:,:)
+    integer  :: j, k, t
 
     ! If any part is fixed, there is no calculation to be done here
     if (product(model%pt%npar) == 0) return
 
     !
-    !  diff2(t) = sum(phi(k) * g'_22(g2(nu(t - k))) / g'_21(g2(nu(t - k))) * diff2(t - k))
+    !  diff2(t) = sum(ar(k) * g'_22(g2(nu(t - k))) / g'_21(g2(nu(t - k))) * diff2(t - k))
     !             + sum(c(k) * g'_23(r(t - k)) * dr/deta1 * diff1(t - k))
     !
 
-    n   => model%n
-    m   => model%m
-    inf => model%pt(2)%inf
-    fita  => model%pt(1)%alpha%fit
-    fitb  => model%pt(1)%beta%fit
-    fitar => model%pt(1)%ar%fit
-    fitma => model%pt(1)%ma%fit
-    fitd  => model%pt(1)%d%fit
-
-    ! error scale
-    es => model%pt(1)%linkg(4)%link
-    ! dr/deta =  -1, if es = 0;
-    !           -T1, if es = 1.
-    drdeta = -1.d0
-
     ! g'_23(rt)
-    do t = 1, n
+    do t = 1, model%n
        dgdr(t) = diflink(model%cts(1)%et(t), model%pt(2)%linkg(4))
     end do
 
     ! g22'(g(nu)) / g21'(g(nu))
     if (model%pt(2)%linkg(3)%update) then
-       do t = 1,n
+       do t = 1, model%n
           dgg(t) = diflink(model%cts(2)%gw(t), model%pt(2)%linkg(3))
           dgg(t) = dgg(t) / diflink(model%cts(2)%gw(t), model%pt(2)%linkg(2))
        end do
@@ -1202,95 +1263,40 @@ contains
        dgg = 1.d0
     end if
 
-    n1 = 1
-    n2 = fita
     ! alpha
-    if (n2 >= n1) then
-       dalpha1 => model%SI%deta(2, 1)%dalpha(:, 1)
-       dalpha1 = 0.d0
-       do t = (m  + 1), n
-          do k = 1, min(t - 1, model%pt(2)%ar%length)
-             dalpha1(t) = dalpha1(t) + model%pt(2)%ar%cf(k) * dgg(t - k) * dalpha1(t - k)
-          end do
-          do k = 1, min(t - 1, inf)
-             if (es == 0) drdeta = -model%SI%T(1)%z(t - k)
-             dalpha1(t) = dalpha1(t) + vc(k) * dgdr(t - k) * drdeta * model%SI%deta(1, 1)%dalpha(t - k, 1)
-          end do
-       end do
+    if (model%pt(1)%alpha%fit > 0) then
+      call deta2_drho_generic(model, vc, dgdr, dgg, model%SI%deta(1, 1)%dalpha, &
+       1, model%SI%deta(2, 1)%dalpha)
     end if
 
-    n1 = n2 + 1
-    n2 = n2 + fitb
     ! betas
-    if (n2 >= n1) then
-       dbeta1 => model%SI%deta(2, 1)%dbeta
-       dbeta1 = 0.d0
-       do j = 1, model%pt(1)%beta%fit
-          do t = (m  + 1), n
-             do k = 1, min(t - 1, model%pt(2)%ar%length)
-                dbeta1(t, j) = dbeta1(t, j) + model%pt(2)%ar%cf(k) * dgg(t - k) * dbeta1(t - k, j)
-             end do
-             do k = 1, min(t - 1, inf)
-                if (es == 0) drdeta = -model%SI%T(1)%z(t - k)
-                dbeta1(t, j) = dbeta1(t, j) + vc(k) * dgdr(t - k) * drdeta * model%SI%deta(1, 1)%dbeta(t - k, j)
-             end do
-          end do
-       end do
+    if (model%pt(1)%beta%fit > 0) then
+      call deta2_drho_generic(model, vc, dgdr, dgg, model%SI%deta(1, 1)%dbeta, &
+      model%pt(1)%beta%fit, model%SI%deta(2, 1)%dbeta)
     end if
 
-    n1 = n2 + 1
-    n2 = n2 + fitar
-    ! phis
-    if (n2 >= n1) then
-       dphi1 => model%SI%deta(2, 1)%dphi
-       dphi1 = 0.d0
-       do j = 1, model%pt(1)%ar%fit
-          do t = (m  + 1), n
-             do k = 1, min(t - 1, model%pt(2)%ar%length)
-                dphi1(t, j) = dphi1(t, j) + model%pt(2)%ar%cf(k) * dgg(t - k) * dphi1(t - k, j)
-             end do
-             do k = 1, min(t - 1, inf)
-                if (es == 0) drdeta = -model%SI%T(1)%z(t - k)
-                dphi1(t, j) = dphi1(t, j) + vc(k) * dgdr(t - k) * drdeta * model%SI%deta(1, 1)%dphi(t - k, j)
-             end do
-          end do
-       end do
+    ! ars
+    if (model%pt(1)%ar%fit > 0) then
+      call deta2_drho_generic(model, vc, dgdr, dgg, model%SI%deta(1, 1)%dar, &
+      model%pt(1)%ar%fit, model%SI%deta(2, 1)%dar)
     end if
 
-    n1 = n2 + 1
-    n2 = n2 + fitma
-    ! thetas
-    if (n2 >= n1) then
-       dtheta1 => model%SI%deta(2, 1)%dtheta
-       dtheta1 = 0.d0
-       do j = 1, model%pt(1)%ma%fit
-          do t = (m  + 1), n
-             do k = 1, min(t - 1, model%pt(2)%ar%length)
-                dtheta1(t, j) = dtheta1(t, j) + model%pt(2)%ar%cf(k) * dgg(t - k) * dtheta1(t - k, j)
-             end do
-             do k = 1, min(t - 1, inf)
-                if (es == 0) drdeta = -model%SI%T(1)%z(t - k)
-                dtheta1(t, j) = dtheta1(t, j) + vc(k) * dgdr(t - k) * drdeta * model%SI%deta(1, 1)%dtheta(t - k, j)
-             end do
-          end do
-       end do
+    ! mas
+    if (model%pt(1)%ma%fit > 0) then
+      call deta2_drho_generic(model, vc, dgdr, dgg, model%SI%deta(1, 1)%dma, &
+      model%pt(1)%ma%fit, model%SI%deta(2, 1)%dma)
     end if
 
-    n1 = n2 + 1
-    n2 = n2 +  fitd
     ! d
-    if (n2 >= n1) then
-       dd1 => model%SI%deta(2, 1)%dd(:, 1)
-       dd1 =  0.d0
-       do t = (m  + 1), n
-          do k = 1, min(t - 1, model%pt(2)%ar%length)
-             dd1(t) = dd1(t) + model%pt(2)%ar%cf(k) * dgg(t - k) * dd1(t - k)
-          end do
-          do k = 1, min(t - 1, inf)
-             if (es == 0) drdeta = -model%SI%T(1)%z(t - k)
-             dd1(t) = dd1(t) + vc(k) * dgdr(t - k) * drdeta * model%SI%deta(1, 1)%dd(t - k, 1)
-          end do
-       end do
+    if (model%pt(1)%d%fit > 0) then
+      call deta2_drho_generic(model, vc, dgdr, dgg, model%SI%deta(1, 1)%dd, &
+      1, model%SI%deta(2, 1)%dd)
+    end if
+
+    ! lambda
+    if (model%pt(1)%lambda%fit > 0) then
+      call deta2_drho_generic(model, vc, dgdr, dgg, model%SI%deta(1, 1)%dlambda, &
+      1, model%SI%deta(2, 1)%dlambda)
     end if
     return
   end subroutine deta2_drho
@@ -1304,18 +1310,20 @@ contains
     !          on exit, updates SI, an argsSI object containing the values
     !          of deta_{2t}/dlambda_j
     !---------------------------------------------------------------------------------------
-    ! Last revision: March, 2025
+    ! March, 2025
     !  - added pointers
+    !
+    ! Last revision: April, 2026
+    !   - added the tempering parameter to the model
     implicit none
     type(argsModel), target, intent(in) :: model
     real(dp) :: dgg(model%n)
     real(dp) :: pik(0:model%pt(2)%inf), difdg(0:model%pt(2)%inf)
     real(dp) :: error2(-model%pt(2)%inf:model%n), soma, a
-    integer  :: i, j, jj,  k, t, n1, n2
+    integer  :: i, j, jj,  k, t
     integer, pointer :: m, n, inf
-    integer, pointer :: fita, fitb, fitar, fitma, fitd
-    real(dp), pointer :: dalpha2(:), dd2(:)
-    real(dp), pointer :: dbeta2(:,:), dphi2(:,:), dtheta2(:,:)
+    real(dp), pointer :: dalpha2(:), dd2(:), dlambda2(:)
+    real(dp), pointer :: dbeta2(:,:), dar2(:,:), dma2(:,:)
 
     !-----------------------------------------------------------------
     ! If part 2 is fixed, there is no calculation to be done here
@@ -1325,11 +1333,6 @@ contains
     n   => model%n
     m   => model%m
     inf => model%pt(2)%inf
-    fita  => model%pt(2)%alpha%fit
-    fitb  => model%pt(2)%beta%fit
-    fitar => model%pt(2)%ar%fit
-    fitma => model%pt(2)%ma%fit
-    fitd  => model%pt(2)%d%fit
 
     ! initializing
     error2 = model%cts(2)%estart ! g_{23}(rt)
@@ -1346,12 +1349,10 @@ contains
        dgg = 1.d0
     end if
 
-    n1 = 1
-    n2 = fita
     ! alpha
-    if (n2 >= n1) then
+    if (model%pt(2)%alpha%fit > 0) then
        !
-       ! diff(t) = 1 + sum(phi(k) * g'_22(g2(nu(t - k))) / g'_21(g2(nu(t - k))) * diff(t - k))
+       ! diff(t) = 1 + sum(ar(k) * g'_22(g2(nu(t - k))) / g'_21(g2(nu(t - k))) * diff(t - k))
        !
        dalpha2 => model%SI%deta(2, 2)%dalpha(:, 1)
        dalpha2 = 0.d0
@@ -1363,12 +1364,10 @@ contains
        end do
     end if
 
-    n1 = n2 + 1
-    n2 = n2 + fitb
     ! betas
-    if (n2 >= n1) then
+    if (model%pt(2)%beta%fit > 0) then
        !
-       ! diff(t, j) = x(t, j) + sum(phi(k) * g'_22(g2(nu(t - k))) / g'_21(g2(nu(t - k))) *  [diff(t - k, j) - I_X * x(t - k, j)])
+       ! diff(t, j) = x(t, j) + sum(ar(k) * g'_22(g2(nu(t - k))) / g'_21(g2(nu(t - k))) *  [diff(t - k, j) - I_X * x(t - k, j)])
        !
        dbeta2 => model%SI%deta(2, 2)%dbeta
        dbeta2 = 0.d0
@@ -1386,60 +1385,54 @@ contains
        end do
     end if
 
-    n1 = n2 + 1
-    n2 = n2 + fitar
-    ! phis
-    if (n2 >= n1) then
+    ! ars
+    if (model%pt(2)%ar%fit > 0) then
        !
-       ! diff(t) = g(wt(t - j)) - I_X * X(t - j) * b +  sum(phi(k) * g'_22(g2(nu(t - k))) / g'_21(g2(nu(t - k))) *  diff(t - k, j))
+       ! diff(t) = g(wt(t - j)) - I_X * X(t - j) * b +  sum(ar(k) * g'_22(g2(nu(t - k))) / g'_21(g2(nu(t - k))) *  diff(t - k, j))
        !
-       dphi2 => model%SI%deta(2, 2)%dphi
-       dphi2 = 0.d0
+       dar2 => model%SI%deta(2, 2)%dar
+       dar2 = 0.d0
        do j = 1, model%pt(2)%ar%fit
           jj = model%pt(2)%ar%lags(j)    ! j-th non-fixed lag
           do t =  max((jj + 1), (m  + 1)), n   ! so that t - jj > 0
-             dphi2(t, j) =  model%cts(2)%gi2(t - jj)
+             dar2(t, j) =  model%cts(2)%gi2(t - jj)
              if (model%cts(2)%xregar == 1) then
                 do i = 1, model%cts(2)%nreg
-                   dphi2(t, j) = dphi2(t, j) - model%cts(2)%xreg(t - jj, i) * model%pt(2)%beta%cf(i)
+                   dar2(t, j) = dar2(t, j) - model%cts(2)%xreg(t - jj, i) * model%pt(2)%beta%cf(i)
                 end do
              end if
              do k = 1, min(t - 1, model%pt(2)%ar%length)
-                dphi2(t, j) = dphi2(t, j) + model%pt(2)%ar%cf(k) * dgg(t - k) * dphi2(t - k, j)
+                dar2(t, j) = dar2(t, j) + model%pt(2)%ar%cf(k) * dgg(t - k) * dar2(t - k, j)
              end do
           end do
        end do
     end if
 
-    n1 = n2 + 1
-    n2 = n2 + fitma
-    ! thetas
-    if (n2 >= n1) then
+    ! mas
+    if (model%pt(2)%ma%fit > 0) then
        !
-       ! diff(t, j) = g_23(r(t - j)) +  sum(phi(k) * g'_22(g2(nu(t - k))) / g'_21(g2(nu(t - k))) *  diff(t - k, j))
+       ! diff(t, j) = g_23(r(t - j)) +  sum(ar(k) * g'_22(g2(nu(t - k))) / g'_21(g2(nu(t - k))) *  diff(t - k, j))
        !
-       dtheta2 => model%SI%deta(2, 2)%dtheta
-       dtheta2 = 0.d0
+       dma2 => model%SI%deta(2, 2)%dma
+       dma2 = 0.d0
        do j = 1,  model%pt(2)%ma%fit
           jj = model%pt(2)%ma%lags(j)  ! j-th non-fixed lag
           do t = (m  + 1), n
-             dtheta2(t, j) =  error2(t - jj)
+             dma2(t, j) =  error2(t - jj)
              do k = 1, min(t - 1, model%pt(2)%ar%length)
-                dtheta2(t, j) = dtheta2(t, j) + model%pt(2)%ar%cf(k) * dgg(t - k) * dtheta2(t - k, j)
+                dma2(t, j) = dma2(t, j) + model%pt(2)%ar%cf(k) * dgg(t - k) * dma2(t - k, j)
              end do
           end do
        end do
     end if
 
-    n1 = n2 + 1
-    n2 = n2 + fitd
     ! d
-    if (n2 >= n1) then
+    if (model%pt(2)%d%fit > 0) then
        !
-       ! diff(t) =  sum(phi(k) * g'_22(g2(nu(t - k))) / g'_21(g2(nu(t - k))) *  diff(t - k, j)) +  sum(g_23(r(t - k)) * s(k)),
-       ! where s(k) = sum(theta(i) * pi(k - i) * digamas(i))
+       ! diff(t) =  sum(ar(k) * g'_22(g2(nu(t - k))) / g'_21(g2(nu(t - k))) *  diff(t - k, j)) +  sum(g_23(r(t - k)) * s(k)),
+       ! where s(k) = sum(ma(i) * pi(k - i) * digamas(i))
        !
-       call pi_f(model%pt(2)%d%cf(1), inf, pik)
+       call pi_f(model%pt(2)%d%cf(1), model%pt(2)%lambda%cf(1), inf, pik)
        a = digamma(model%pt(2)%d%cf(1))
        do i = 0, inf
           difdg(i) = digamma(model%pt(2)%d%cf(1) + i) - a
@@ -1453,7 +1446,7 @@ contains
           end do
           do k = 1, inf
              soma = pik(k) * difdg(k)
-             do i = 1, model%pt(2)%ma%length ! theta(0) = 1. If q = 0 does not enter the loop
+             do i = 1, model%pt(2)%ma%length ! ma(0) = 1. If q = 0 does not enter the loop
                 soma = soma + model%pt(2)%ma%cf(i) * pik(k - i) * difdg(k-i)
              end do
              dd2(t) = dd2(t) + error2(t - k) * soma
@@ -1461,10 +1454,32 @@ contains
        end do
     end if
 
+    ! lambda
+    if (model%pt(2)%lambda%fit > 0) then
+       !
+       ! diff(t) =  sum(ar(k) * g'_22(g2(nu(t - k))) / g'_21(g2(nu(t - k))) *  diff(t - k, j)) +  sum(g_23(r(t - k)) * s(k)),
+       ! where s(k) = sum(ma(i) * pi(k - i) * (i-k))
+       !
+       call pi_f(model%pt(2)%d%cf(1), model%pt(2)%lambda%cf(1), inf, pik)
+       dlambda2 => model%SI%deta(2, 2)%dlambda(:, 1)
+       dlambda2 = 0.d0
+       do t = (m  + 1), n
+          do k = 1, min(t - 1, model%pt(2)%ar%length)
+             dlambda2(t) = dlambda2(t) + model%pt(2)%ar%cf(k) * dgg(t - k) * dlambda2(t - k)
+          end do
+          do k = 1, inf
+             soma = -pik(k) * k
+             do i = 1, model%pt(2)%ma%length ! ma(0) = 1. If q = 0 does not enter the loop
+                soma = soma + model%pt(2)%ma%cf(i) * pik(k - i) * (i - k)
+             end do
+             dlambda2(t) = dlambda2(t) + error2(t - k) * soma
+          end do
+       end do
+    end if
     return
   end subroutine deta2_dlambda
 
-  subroutine fill_D(deta, fita, fitb, fitar, fitma, fitd, n, nd, D, zero)
+  subroutine fill_D(deta, fita, fitb, fitar, fitma, fitd, fitl, n, nd, D, zero)
     !---------------------------------------------------------------------------------------
     ! Creates a matrix with the derivatives deta1/drho, deta2/drho and deta2/dlambda
     ! Will be used to return values when calling from R or to calculate the matrix K.
@@ -1473,9 +1488,10 @@ contains
     !   SI   : an argsSI object containing the values of deta_{*t}/dgamma_j
     !   fita : 1 = fit alpha, 0 = alpha is known
     !   fitb : number of unknown parameters in the beta vector
-    !   fitar: number of unknown parameters in the phi (AR) vector
-    !   fitma: number of unknown parameters in the theta (MA) vector
+    !   fitar: number of unknown parameters in the ar (AR) vector
+    !   fitma: number of unknown parameters in the ma (MA) vector
     !   fitd : 1 = fit d, 0 = d is known
+    !   fitl : 1 = fit lambda, 0 = lambda is known
     !   n    : sample size
     !   nd   : number of unknown parameters
     !   i1   : indicates which eta (1 = eta_{1t}, 2 = eta_{2t})
@@ -1485,13 +1501,16 @@ contains
     !   D: matriz of derivatives.
     !   zero : logical, indicates if the matrix is zero
     !---------------------------------------------------------------------------------------
-    ! Last revision: July, 2023
+    ! July, 2023
     !  - added the variables i1 and i2 so that the same subroutine can be used
     !    for Drho, Dlambda and Mrho.
+    !
+    ! Last revision: April, 2026
+    !   - added the tempering parameter to the model
     implicit none
     type(deta_d), intent(in) :: deta
     integer,  intent(in)  :: n, nd
-    integer,  intent(in)  :: fita, fitb, fitar, fitma, fitd
+    integer,  intent(in)  :: fita, fitb, fitar, fitma, fitd, fitl
     real(dp), intent(out) :: D(n, nd)
     logical,  intent(out) :: zero
     integer :: n1, n2, nfill
@@ -1517,17 +1536,17 @@ contains
 
     n1 = n2 + 1
     n2 = n2 + fitar
-    ! phi
+    ! ar
     if (n2 >= n1) then
-       D(:, n1:n2) = deta%dphi
+       D(:, n1:n2) = deta%dar
        nfill = nfill + 1
     end if
 
     n1 = n2 + 1
     n2 = n2 + fitma
-    ! theta
+    ! ma
     if (n2 >= n1) then
-       D(:, n1:n2) = deta%dtheta
+       D(:, n1:n2) = deta%dma
        nfill = nfill + 1
     end if
 
@@ -1536,6 +1555,14 @@ contains
     ! d
     if (n2 >= n1) then
        D(:, n1:n2) = deta%dd
+       nfill = nfill + 1
+    end if
+
+    n1 = n2 + 1
+    n2 = n2 + fitl
+    ! lambda
+    if (n2 >= n1) then
+       D(:, n1:n2) = deta%dlambda
        nfill = nfill + 1
     end if
 
@@ -1694,7 +1721,8 @@ contains
     !   SI: input, values of deta1/drho, deta2/drho, deta2/dlambda
     !       output, the values of DTh saved in the argument U
     !---------------------------------------------------------------------------------------
-    ! Last revision: July, 2023
+    ! Last revision: April, 2026
+    !  - added the tempering parameter lambda
     implicit none
     type(argsModel), intent(in) :: model
     type(argsSI), intent(inout) :: SI
@@ -1714,19 +1742,24 @@ contains
        call ATh(model%n, model%pt(part)%beta%fit, SI%deta(part, part)%dbeta, Th, SI%U(part)%Ubeta)
     end if
 
-    ! phis
+    ! ars
     if (model%pt(part)%ar%fit > 0) then
-       call ATh(model%n, model%pt(part)%ar%fit, SI%deta(part, part)%dphi, Th, SI%U(part)%Uphi)
+       call ATh(model%n, model%pt(part)%ar%fit, SI%deta(part, part)%dar, Th, SI%U(part)%Uar)
     end if
 
-    ! thetas
+    ! mas
     if (model%pt(part)%ma%fit > 0) then
-       call ATh(model%n, model%pt(part)%ma%fit, SI%deta(part, part)%dtheta, Th, SI%U(part)%Utheta)
+       call ATh(model%n, model%pt(part)%ma%fit, SI%deta(part, part)%dma, Th, SI%U(part)%Uma)
     end if
 
     ! d
     if (model%pt(part)%d%fit == 1) then
        call ATh(model%n, 1, SI%deta(part, part)%dd, Th, SI%U(part)%Ud)
+    end if
+
+    ! lambda
+    if (model%pt(part)%lambda%fit == 1) then
+       call ATh(model%n, 1, SI%deta(part, part)%dlambda, Th, SI%U(part)%Ulambda)
     end if
     return
   end subroutine Calc_DTh
@@ -1744,7 +1777,8 @@ contains
     !   SI: input, values of deta1/drho, deta2/drho, deta2/dlambda
     !       output, the values of D'Th + Mrho' * T * h saved (updated) in the argument U
     !---------------------------------------------------------------------------------------
-    ! Last revision: July, 2023
+    ! Last revision: April, 2026
+    !  - added the tempering parameter lambda
     implicit none
     type(argsModel), intent(in) :: model
     type(argsSI), intent(inout) :: SI
@@ -1768,18 +1802,18 @@ contains
        SI%U(1)%Ubeta = SI%U(1)%Ubeta + dummy
     end if
 
-    ! phis
+    ! ars
     if (model%pt(1)%ar%fit > 0) then
        call safe_allocate(dummy, model%pt(1)%ar%fit)
-       call ATh(model%n, model%pt(1)%ar%fit, SI%deta(2, 1)%dphi, Th, dummy)
-       SI%U(1)%Uphi = SI%U(1)%Uphi  + dummy
+       call ATh(model%n, model%pt(1)%ar%fit, SI%deta(2, 1)%dar, Th, dummy)
+       SI%U(1)%Uar = SI%U(1)%Uar  + dummy
     end if
 
-    ! thetas
+    ! mas
     if (model%pt(1)%ma%fit > 0) then
        call safe_allocate(dummy, model%pt(1)%ma%fit)
-       call ATh(model%n, model%pt(1)%ma%fit, SI%deta(2, 1)%dtheta, Th, dummy)
-       SI%U(1)%Utheta = SI%U(1)%Utheta + dummy
+       call ATh(model%n, model%pt(1)%ma%fit, SI%deta(2, 1)%dma, Th, dummy)
+       SI%U(1)%Uma = SI%U(1)%Uma + dummy
     end if
 
     ! d
@@ -1787,6 +1821,13 @@ contains
        call safe_allocate(dummy, 1)
        call ATh(model%n, 1, SI%deta(2, 1)%dd, Th, dummy)
        SI%U(1)%Ud  = SI%U(1)%Ud + dummy
+    end if
+
+    ! lambda
+    if (model%pt(1)%lambda%fit == 1) then
+       call safe_allocate(dummy, 1)
+       call ATh(model%n, 1, SI%deta(2, 1)%dlambda, Th, dummy)
+       SI%U(1)%Ulambda = SI%U(1)%Ulambda + dummy
     end if
     return
   end subroutine AddM
@@ -1796,7 +1837,7 @@ contains
   !  Subroutines used to calculate the score vector U(gamma).
   !
   !-------------------------------------------------------------------------------------------------
-  subroutine fill_U(SI, fita, fitb, fitar, fitma, fitd, npar, U)
+  subroutine fill_U(SI, fita, fitb, fitar, fitma, fitd, fitl, npar, U)
     !---------------------------------------------------------------------------------------
     ! Creates a vector with the values of the score vector U(gamma).
     ! Will be used to return values when calling from R.
@@ -1805,21 +1846,25 @@ contains
     !   SI   : an argsSI object with previously calculated values of U
     !   fita : 1 = fit alpha, 0 = alpha is known
     !   fitb : number of unknown parameters in the beta vector
-    !   fitar: number of unknown parameters in the phi (AR) vector
-    !   fitma: number of unknown parameters in the theta (MA) vector
+    !   fitar: number of unknown parameters in the ar (AR) vector
+    !   fitma: number of unknown parameters in the ma (MA) vector
     !   fitd : 1 = fit d, 0 = d is known
+    !   fitl : 1 = fit lambda, 0 = lambda is known
     !   npar : number of unknown parameters
     !
     ! Output:
     !   U: a vector with the values of dl/dgamma_j
     !---------------------------------------------------------------------------------------
-    ! Last revision: July, 2023
+    ! July, 2023
     !  - removed any reference to nu
     !  - added loop to cover part 1 and 2
+    !
+    ! Last revision: April, 2026
+    !  - added the tempering parameter lambda
     implicit none
     type(argsSI), intent(in) :: SI
     integer,  intent(in)  :: npar, fita(2), fitb(2), fitar(2)
-    integer,  intent(in)  :: fitma(2), fitd(2)
+    integer,  intent(in)  :: fitma(2), fitd(2), fitl(2)
     real(dp), intent(out) :: U(npar)
     integer :: n1, n2, part
 
@@ -1835,16 +1880,20 @@ contains
        if (n2 >= n1) U(n1:n2) = SI%U(part)%Ubeta
        n1 = n2 + 1
        n2 = n2 + fitar(part)
-       ! phi
-       if (n2 >= n1) U(n1:n2) = SI%U(part)%Uphi
+       ! ar
+       if (n2 >= n1) U(n1:n2) = SI%U(part)%Uar
        n1 = n2 + 1
        n2 = n2 + fitma(part)
-       ! theta
-       if (n2 >= n1) U(n1:n2) = SI%U(part)%Utheta
+       ! ma
+       if (n2 >= n1) U(n1:n2) = SI%U(part)%Uma
        n1 = n2 + 1
        n2 = n2 + fitd(part)
        ! d
        if (n2 >= n1) U(n1:n2) = SI%U(part)%Ud
+       n1 = n2 + 1
+       n2 = n2 + fitl(part)
+       ! lambda
+       if (n2 >= n1) U(n1:n2) = SI%U(part)%Ulambda
     end do
     return
   end subroutine fill_U
@@ -1868,9 +1917,12 @@ contains
     ! Output
     !   U: the score vector
     !---------------------------------------------------------------------------------------
-    ! Last revision: July, 2023
+    ! July, 2023
     !  - merged calc_Us1 and calc_Us2 with U_generic
     !  - added coded needed to calculate the quantities for part 2.
+    !
+    ! Last revision: April, 2026
+    !  - added the tempering parameter lambda
     implicit none
     type(argsModel), intent(inout) :: model
     type(argsLink) :: linkg(6)
@@ -1919,7 +1971,7 @@ contains
 
     ! Fill the score vector
     call fill_U(model%SI, model%pt(1:2)%alpha%fit, model%pt(1:2)%beta%fit, model%pt(1:2)%ar%fit, &
-         model%pt(1:2)%ma%fit, model%pt(1:2)%d%fit, sum(model%pt(1:2)%npar), U)
+         model%pt(1:2)%ma%fit, model%pt(1:2)%d%fit, model%pt(1:2)%lambda%fit, sum(model%pt(1:2)%npar), U)
     return
   end subroutine U_generic
 
@@ -2054,7 +2106,7 @@ contains
     return
   end subroutine calc_K
 
-  subroutine K_generic(SI, mu, nu, fita, fitb, fitar, fitma, fitd, m, n, npar, K, argsD)
+  subroutine K_generic(SI, mu, nu, fita, fitb, fitar, fitma, fitd, fitl, m, n, npar, K, argsD)
     !---------------------------------------------------------------------------------------
     !  Calculate the information matrix K for a generic model. The blocks in K are
     !      Krr = Dr' * T1 * Em * T1 * Dr + Mr' * T2 * Emn * T1 * Dr +
@@ -2073,9 +2125,10 @@ contains
     !   nu   : the conditional time series nut
     !   fita : 1 = fit alpha, 0 = alpha is known
     !   fitb : number of unknown parameters in the beta vector
-    !   fitar: number of unknown parameters in the phi (AR) vector
-    !   fitma: number of unknown parameters in the theta (MA) vector
+    !   fitar: number of unknown parameters in the ar (AR) vector
+    !   fitma: number of unknown parameters in the ma (MA) vector
     !   fitd : 1 = fit d, 0 = d is known
+    !   fitl : 1 = fit lambda, 0 = lambda is known
     !   m    : starting point for the sum of the log-likelihood
     !   n    : sample size
     !   npar : number of unknown parameters
@@ -2091,7 +2144,7 @@ contains
     ! - changed the code accordingly
     implicit none
     type(argsSI), intent(inout) :: SI
-    integer,  intent(in)  :: fita(2), fitb(2), fitar(2), fitma(2), fitd(2)
+    integer,  intent(in)  :: fita(2), fitb(2), fitar(2), fitma(2), fitd(2), fitl(2)
     integer,  intent(in)  :: npar(2), n, m
     real(dp), intent(in)  :: mu(n), nu(n)
     real(dp), intent(out) :: K(max(1, sum(npar)), max(1, sum(npar)))
@@ -2121,19 +2174,19 @@ contains
     ! Drho, Mrho and Dlambda
     if (skip(1) == 0) then
        ! if part 1 is fixed, skip Drho
-       call fill_D(SI%deta(1,1), fita(1), fitb(1), fitar(1), fitma(1), fitd(1), n, npar(1), &
+       call fill_D(SI%deta(1,1), fita(1), fitb(1), fitar(1), fitma(1), fitd(1), fitl(1), n, npar(1), &
             Drho, zero(1))
     end if
 
     ! if part 1 or part 2 is fixed skip Mrho
     if (sum(skip) == 0) then
-       call fill_D(SI%deta(2,1), fita(1), fitb(1), fitar(1), fitma(1), fitd(1), n, npar(1), &
+       call fill_D(SI%deta(2,1), fita(1), fitb(1), fitar(1), fitma(1), fitd(1), fitl(1), n, npar(1), &
             Mrho, zero(2))
     end if
 
     ! if part 2 is fixed skip Dlambda
     if (skip(2) == 0) then
-       call fill_D(SI%deta(2,2), fita(2), fitb(2), fitar(2), fitma(2), fitd(2), n, npar(2),  &
+       call fill_D(SI%deta(2,2), fita(2), fitb(2), fitar(2), fitma(2), fitd(2), fitl(2), n, npar(2),  &
             Dlambda, zero(3))
     end if
 
@@ -2434,8 +2487,11 @@ contains
     !   model: input, the model's configurations partially defined.
     !          output, updated model's configurations
     !---------------------------------------------------------------------------------------
-    ! Last revision: July, 2023
+    ! July, 2023
     ! - removed nu related settings
+    !
+    ! Last revision: April, 2026
+    !  - added the tempering parameter lambda
     implicit none
     type(argsModel), intent(inout) :: model
     real(dp), intent(in) :: par(sum(model%pt%npar))
@@ -2455,12 +2511,12 @@ contains
     n2 = n2 + model%pt(part)%beta%fit
     if (n2 >= n1) model%pt(part)%beta%cf(model%pt(part)%beta%lags) = par(n1:n2)
 
-    ! phi - ar
+    ! ars
     n1 = n2 + 1
     n2 = n2 + model%pt(part)%ar%fit
     if (n2 >= n1) model%pt(part)%ar%cf(model%pt(part)%ar%lags) = par(n1:n2)
 
-    ! theta - ma
+    ! mas
     n1 = n2 + 1
     n2 = n2 + model%pt(part)%ma%fit
     if (n2 >= n1) model%pt(part)%ma%cf(model%pt(part)%ma%lags) = par(n1:n2)
@@ -2470,6 +2526,10 @@ contains
     n2 = n2 + model%pt(part)%d%fit
     if (n2 >= n1) model%pt(part)%d%cf = par(n1:n2)
 
+    ! lambda
+    n1 = n2 + 1
+    n2 = n2 + model%pt(part)%lambda%fit
+    if (n2 >= n1) model%pt(part)%lambda%cf = par(n1:n2)
     return
   end subroutine start_par1
 
@@ -2617,7 +2677,7 @@ contains
     !   y      : the observed time series
     !   escale : controls the scale of the error.
     !           (0 = data scale. 1 = predictive scale)
-    !   p      : the order phi (AR) polynomial
+    !   p      : the order ar (AR) polynomial
     !   linkg  : a size 2 argslink type variable with
     !            information on the links
     !
@@ -2626,9 +2686,9 @@ contains
     !         transformed time series g11(y) and g12(y)
     !   ierr: error code.
     !           0    = no error
-    !           11   = fail to compute g11
-    !           12   = fail to compute g12
-    !           1112 = fail to compute g11 and g12
+    !           81   = fail to compute g11
+    !           82   = fail to compute g12
+    !           8182 = fail to compute g11 and g12
     !-----------------------------------------------------
     ! February, 2025: added this subroutine
     implicit none
@@ -2681,11 +2741,11 @@ contains
        call labelpr('----------------------------------------------------', -1)
        select case (code)
        case (1)
-          ierr = 11
+          ierr = 81
        case (2)
-          ierr = 12
+          ierr = 82
        case (3)
-          ierr = 1112
+          ierr = 8182
        end select
     end if
 
@@ -2763,7 +2823,7 @@ contains
     !   y      : the observed time series
     !   escale : controls the scale of the error.
     !            (0 = data scale. 1 = predictive scale)
-    !   p      : the order phi (AR) polynomial
+    !   p      : the order ar (AR) polynomial
     !   ystart : starting value for yt
     !   vtstart: starting value for g(nut)
     !   linkg2 : an argslink type variable with information
@@ -2813,7 +2873,7 @@ contains
 
   subroutine get_model(model, n, order, y, gy, xreg1, xreg2, tstart, xstart,  &
        link, lconfig, skippar, npar, par, xregar, nfix, alpha, flagsb, fvbeta, &
-       flagsar, fvar, flagsma, fvma, d, extras, full, ierr)
+       flagsar, fvar, flagsma, fvma, d, lambda, extras, full, ierr)
     !---------------------------------------------------------------------------------------
     !  Subrotuine used to pass the values entered in the main program to the user defined variables
     !  that will be passed to the generic subroutines
@@ -2843,13 +2903,16 @@ contains
     !            if fixa(i) = 0, a dummy argument.
     !  flagsb : matrix with 2 rows with the lags that must be fixed in each beta
     !  fvbeta : matrix with 2 rows with the value of the fixed parameters in each beta
-    !  flagsar: matrix with 2 rows with the lags that must be fixed in each phi
-    !  fvar   : matrix with 2 rows with the value of the fixed parameters in each phi
-    !  flagsma: matrix with 2 rows with the lags that must be fixed in each theta
-    !  fvma   : matrix with 2 rows with the value of the fixed parameters in each theta
+    !  flagsar: matrix with 2 rows with the lags that must be fixed in each ar
+    !  fvar   : matrix with 2 rows with the value of the fixed parameters in each ar
+    !  flagsma: matrix with 2 rows with the lags that must be fixed in each ma
+    !  fvma   : matrix with 2 rows with the value of the fixed parameters in each ma
     !  d      : a vector of size 2.
     !            if fixd(i) = 1, the value of the parameter d corresponding to part i.
     !            if fixd(i) = 0, a dummy argument.
+    !  lambda : a vector of size 2.
+    !            if fixl(i) = 1, the value of the parameter lambda corresponding to part i.
+    !            if fixl(i) = 0, a dummy argument.
     !  extras  : a vector containing
     !          - m: an integer indicating where the sum of the log-likelihood starts
     !          - llk: indicates if the sum of the log-likelihood must be returned
@@ -2879,7 +2942,7 @@ contains
     ! February, 2024
     !  - Updated the description
     !
-    ! Last revision: March, 2025
+    ! March, 2025
     !  - gy now is a matrix with 2 columns.
     !  - renamed lconfig to linkinfo and added two more columns.
     !    Now the columns correspond to lower, upper, ctt and power
@@ -2888,9 +2951,12 @@ contains
     !  -  replaced nreg, p, q, inf by order
     !  - replaced ystart and gnustart by tstart
     !  - replaced fixa, fixb, fixar, fixma and fixd by the matrix nfix
+    !
+    ! Last revision: April, 2026
+    !  - added the tempering parameter lambda
     implicit none
     type(argsModel), intent(inout) :: model
-    integer,  intent(in)    :: order(2,4), nfix(2,5)
+    integer,  intent(in)    :: order(2,4), nfix(2,6)
     integer,  intent(in)    :: n, link(8), skippar
     integer,  intent(in)    :: npar(2), xregar(2), extras(4)
     integer,  intent(in)    :: flagsb(2, maxval([1, nfix(:, 2)]))
@@ -2902,6 +2968,7 @@ contains
     real(dp), intent(in)    :: xreg1(n, max(1, order(1, 1)))
     real(dp), intent(in)    :: xreg2(n, max(1, order(2, 1)))
     real(dp), intent(in)    :: par(sum(npar)), alpha(2), d(2)
+    real(dp), intent(in)    :: lambda(2)
     real(dp), intent(in)    :: fvbeta(2, maxval([1, nfix(:, 2)]))
     real(dp), intent(in)    :: fvar(2, maxval([1, nfix(:, 3)]))
     real(dp), intent(in)    :: fvma(2, maxval([1, nfix(:, 4)]))
@@ -2932,7 +2999,7 @@ contains
     ! setting fixed values / lags of parameters
     !-------------------------------------------------------------
     call allocate_model(model, n, order, y, gy, xreg1, xreg2, xstart, xregar, nfix, alpha, &
-         flagsb, fvbeta, flagsar, fvar, flagsma, fvma, d)
+         flagsb, fvbeta, flagsar, fvar, flagsma, fvma, d, lambda)
 
     !--------------------------------------------------------------
     !  Setting the parameter's non-fixed values:
@@ -3035,7 +3102,8 @@ contains
     if (model%pt(1)%npar > 0) then
        i2 = model%pt(1)%npar
        call fill_D(model%SI%deta(1,1), model%pt(1)%alpha%fit, model%pt(1)%beta%fit, &
-            model%pt(1)%ar%fit, model%pt(1)%ma%fit, model%pt(1)%d%fit, n, i2, D(:, i1:i2), zero)
+            model%pt(1)%ar%fit, model%pt(1)%ma%fit, model%pt(1)%d%fit, model%pt(1)%lambda%fit, &
+            n, i2, D(:, i1:i2), zero)
        T(:, 1) = model%SI%T(1)%z
        if (model%sco == 1) h(:, 1) = model%SI%h(1)%z
 
@@ -3044,8 +3112,8 @@ contains
           i1 = i2 + 1
           i2 = i2 + model%pt(1)%npar
           call fill_D(model%SI%deta(2,1), model%pt(1)%alpha%fit, model%pt(1)%beta%fit,  &
-               model%pt(1)%ar%fit, model%pt(1)%ma%fit, model%pt(1)%d%fit, n, i2 - i1 + 1, &
-               D(:, i1:i2), zero)
+               model%pt(1)%ar%fit, model%pt(1)%ma%fit, model%pt(1)%d%fit, model%pt(1)%lambda%fit , &
+               n, i2 - i1 + 1, D(:, i1:i2), zero)
        end if
     end if
 
@@ -3054,8 +3122,8 @@ contains
        i1 = i2 + 1
        i2 = i2 + model%pt(2)%npar
        call fill_D(model%SI%deta(2,2), model%pt(2)%alpha%fit, model%pt(2)%beta%fit, &
-            model%pt(2)%ar%fit, model%pt(2)%ma%fit, model%pt(2)%d%fit, n, i2 - i1 + 1, &
-            D(:, i1:i2), zero)
+            model%pt(2)%ar%fit, model%pt(2)%ma%fit, model%pt(2)%d%fit, model%pt(2)%lambda%fit, &
+            n, i2 - i1 + 1, D(:, i1:i2), zero)
        T(:, 1 + extra) = model%SI%T(2)%z
        if (model%sco == 1) h(:, 1 + extra) = model%SI%h(2)%z
     end if
@@ -3170,8 +3238,8 @@ contains
        !------------------------------------------------------------------------------
        call K_generic(model%SI, model%cts(1)%w, model%cts(2)%w, &
             model%pt(1:2)%alpha%fit, model%pt(1:2)%beta%fit, model%pt(1:2)%ar%fit, &
-            model%pt(1:2)%ma%fit, model%pt(1:2)%d%fit, model%m, model%n, &
-            model%pt(1:2)%npar, K, model%argsD)
+            model%pt(1:2)%ma%fit, model%pt(1:2)%d%fit, model%pt(1:2)%lambda%fit, &
+            model%m, model%n, model%pt(1:2)%npar, K, model%argsD)
     end if
 
     !---------------------------------------------------------------------------------
@@ -3197,7 +3265,7 @@ contains
   !
   !-------------------------------------------------------------------------------------------------
   subroutine sim_model(rdist, n, burn, np, pdist, muonly, order, xregar, alpha, beta,  &
-       phi, theta, d, link, lconfig, xreg1, xreg2, xstart, tstart, ts, rev)
+       ar, ma, d, lambda, link, lconfig, xreg1, xreg2, xstart, tstart, ts, rev)
     !---------------------------------------------------------------------------------------
     !
     !  Simulating a F-ARFIMA model
@@ -3214,9 +3282,10 @@ contains
     !  xregar : indicates if xreg is to be included in the AR recursion
     !  alpha  : a vector of size 2 with the intercept for each part
     !  beta   : a matrix with 2 rows (regressors' coefficients)
-    !  phi    : a matrix with 2 rows (AR coefficients)
-    !  theta  : a matrix with 2 rows (MA coefficients)
+    !  ar    : a matrix with 2 rows (AR coefficients)
+    !  ma  : a matrix with 2 rows (MA coefficients)
     !  d      : a vector of size 2 with the long memory parameter
+    !  lambda : a vector of size 2 with the tempering parameter
     !  link   : a vector of size 8, indicating the links to be used in the model
     !           g1 (dummy), g11, g12, g13, g2, g21, g22, g23
     !  lconfig: a matrix of size 8 by 4 with
@@ -3239,9 +3308,12 @@ contains
     !  - fixed a typo in the inicialization of g_12(y) and xreg * beta.
     !    The correct check is p > 0 (now) instead of p > 1 (then)
     !
-    ! Last revision: February, 2025
+    ! February, 2025
     !  - replaced nreg, p, q and inf by the matrix order
     !  - added pointers
+    !
+    ! Last revision: April, 2026
+    !  - added the tempering parameter lambda
     use distrib
     implicit none
     integer,  intent(in)    :: n, burn, np
@@ -3255,11 +3327,11 @@ contains
     real(dp), pointer :: nu(:), gnu(:), eta2(:), error2(:)
     real(dp), pointer :: ystart, e2start, vtstart
     real(dp), intent(inout) :: lconfig(8, 4)
-    real(dp), intent(in)    :: pdist(np), alpha(2), d(2)
+    real(dp), intent(in)    :: pdist(np), alpha(2), d(2), lambda(2)
     real(dp), intent(in)    :: xstart(2, maxval([1, order(:,1)]))
     real(dp), intent(inout) :: beta(2, maxval([1, order(:,1)]))
-    real(dp), intent(inout) :: phi(2, maxval([1, order(:,2)]))
-    real(dp), intent(inout) :: theta(2, maxval([1, order(:,3)]))
+    real(dp), intent(inout) :: ar(2, maxval([1, order(:,2)]))
+    real(dp), intent(inout) :: ma(2, maxval([1, order(:,3)]))
     real(dp), intent(inout) :: xreg1(n + burn, max(1, order(1,1)))
     real(dp), intent(inout) :: xreg2(n + burn, max(1, order(2,1)))
     type(argsDist), intent(inout) :: rdist
@@ -3320,19 +3392,19 @@ contains
        end if
 
        ! check for AR component
-       if (p(i) == 0) phi(i, :) = 0.d0
+       if (p(i) == 0) ar(i, :) = 0.d0
 
        ! check for MA component
-       if (q(i) == 0) theta(i, :) = 0.d0
+       if (q(i) == 0) ma(i, :) = 0.d0
     end do
 
     do i = 1, 2
        ! vector of coefficients for the infinite sum
        call safe_allocate(vc(i)%z, 0, inf(i))
        if (q(i) == 0) then
-          call vc_f(d(i), q(i), [1.d0], inf(i), vc(i)%z)
+          call vc_f(d(i), lambda(i), q(i), [1.d0], inf(i), vc(i)%z)
        else
-          call vc_f(d(i), q(i), [1.d0, theta(i, 1:q(i))], inf(i), vc(i)%z)
+          call vc_f(d(i), lambda(i), q(i), [1.d0, ma(i, 1:q(i))], inf(i), vc(i)%z)
        end if
     end do
     vc1 => vc(1)%z
@@ -3411,7 +3483,7 @@ contains
              g12ytemp = g12y(t - i)                            ! update g12(y)
              if (xar1) xb1temp = xb1(t-i)                      ! update x * beta
           end if
-          eta1(t) = eta1(t) + (g12ytemp - xb1temp) * phi(1, i) ! add phi* (g(y) - x * beta)
+          eta1(t) = eta1(t) + (g12ytemp - xb1temp) * ar(1, i) ! add ar* (g(y) - x * beta)
        end do
 
        ! final update: eta1 = alpha + x * beta + AR + MA
@@ -3439,7 +3511,7 @@ contains
                 g22temp = g22(t - i)                             ! update g_22(gnu)
                 if (xar2) xb2temp = xb2(t - i)                   ! update x * beta
              end if
-             eta2(t) = eta2(t) + (g22temp - xb2temp) * phi(2, i) ! add phi* (g(y) - x * beta)
+             eta2(t) = eta2(t) + (g22temp - xb2temp) * ar(2, i) ! add ar* (g(y) - x * beta)
           end do
 
           ! final update: eta1 = alpha + x * beta + AR + MA

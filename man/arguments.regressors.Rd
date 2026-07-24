@@ -3,6 +3,10 @@
 \name{arguments.regressors}
 \alias{arguments.regressors}
 \title{Shared documentation for regressors}
+\usage{
+arguments.regressors(xreg = NULL, xnew = NULL, xreg.start = NULL,
+  xregar = NULL)
+}
 \arguments{
 \item{xreg}{optional; external regressors. Can be specified as a vector, a
 matrix or a list. Default is \code{xreg = NULL}. For details, see the Section
