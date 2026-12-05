@@ -391,16 +391,16 @@ btsr.sim <- function(model, ...) {
   # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
   model <- toupper(model[1])
   MODEL <- .get.base.model(model)
-  if (!(MODEL %in% c("BARC", .current.models(type = "base")))) {
+  if (!(MODEL %in% c(.current.models(type = "chaotic"), .current.models(type = "base")))) {
     .stop.with.message("The requested model is not available")
   }
 
-  # simulate a BARC model
-  if (MODEL == "BARC") {
-    return(.barc.sim(...))
+  # simulate a chaotic model (BARC)
+  if (MODEL %in% .current.models(type = "chaotic")) {
+    return(.chaotic.sim(model = MODEL, ...))
   }
 
-  # simulate a non BARC model. 
+  # simulate a non chaotic model. 
   # Here "model" is the user provided code.
   return(.btsr.sim(model = model, ...))
 }
@@ -427,16 +427,16 @@ btsr.extract <- function(model, ...) {
   # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
   model <- toupper(model[1])
   MODEL <- .get.base.model(model)
-  if (!(MODEL %in% c("BARC", .current.models(type = "base")))) {
+  if (!(MODEL %in% c(.current.models(type = "chaotic"), .current.models(type = "base")))) {
     .stop.with.message("The requested model is not available")
   }
 
-  # extract the components of a BARC model.
-  if (MODEL == "BARC") {
-    return(.barc.extract(...))
+  # extract the components of a chaotic model (BARC)
+  if (MODEL %in% .current.models(type = "chaotic")) {
+    return(.chaotic.extract(model = MODEL, ...))
   }
 
-  # extract the components of a non BARC model. 
+  # extract the components of a non chaotic model. 
   # Here "model" is the user provided code.
   return(.btsr.extract(model = model, ...))
 }
@@ -464,16 +464,16 @@ btsr.fit <- function(model, ...) {
   # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
   model <- toupper(model[1])
   MODEL <- .get.base.model(model)
-  if (!(MODEL %in% c("BARC", .current.models(type = "base")))) {
+  if (!(MODEL %in% c(.current.models(type = "chaotic"), .current.models(type = "base")))) {
     .stop.with.message("The requested model is not available")
   }
 
-  # fit a BARC model. 
-  if (MODEL == "BARC") {
-    return(.barc.fit(...))
+  # fit a chaotic model (BARC)
+  if (MODEL %in% .current.models(type = "chaotic")) {
+    return(.chaotic.fit(model = MODEL, ...))
   }
 
-  # fit a non BARC model. 
+  # fit a non chaotic model. 
   # Here "model" is the user provided code.
   return(.btsr.fit(model = model, ...))
 }
@@ -567,7 +567,7 @@ btsr.fit <- function(model, ...) {
 #'
 predict.btsr <- function(object, newdata, nnew = 0, debug = FALSE, ...) {
   # check if it is a valid model
-  if (!.get.base.model(object$model) %in% c("BARC", .current.models("base"))) {
+  if (!.get.base.model(object$model) %in% c(.current.models("chaotic"), .current.models("base"))) {
     .stop.with.message(paste0(
       " Model ", object$model, " not implemented yet "
     ))
@@ -591,8 +591,8 @@ predict.btsr <- function(object, newdata, nnew = 0, debug = FALSE, ...) {
   }
 
   # get predictions
-  if (object$model == "BARC") {
-    temp <- .barc.predict(
+  if (object$model %in% .current.models("chaotic")) {
+    temp <- .chaotic.predict(
       obj = object, newdata = newdata, nnew = nnew, debug = debug
     )
   } else {

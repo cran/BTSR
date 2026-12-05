@@ -13,11 +13,9 @@ contains
     integer, intent(in) :: n
     real (dp) :: y(n), unifrnd
     integer :: i
-    call rndstart()
     do i = 1,n
        y(i) = unifrnd()
     end do
-    call rndend()
     return
   end function runiform
 
@@ -37,8 +35,8 @@ contains
     real(dp) :: vout(2)
     real(dp) :: m, ym(n), s2
     real(dp) :: sum3(n-p), sum2, sum1
-    integer  :: j, i, indicate
-    real(dp) :: zi(p), zj(p), tem1(p)
+    integer  :: j, i
+    real(dp) :: zi(p), zj(p)
 
     m = mean(n,y)
     ym = y - m
@@ -46,15 +44,11 @@ contains
     sum3 = 0.d0
     sum2 = 0.d0
     do j = (p + 1),n
-       sum1 = 0
+       sum1 = 0.d0
+       zj = ym((j - p):(j - 1))
        do i = (p + 1),n
-          indicate = 0
-          zi = ym((i - 1):(i - p))
-          zj = ym((j - 1):(j - p))
-          tem1 = 0
-          where(zi <= zj) tem1 = 1
-          if (product(tem1) == 1) indicate = 1
-          sum1 = sum1 + ym(i) * indicate
+          zi = ym((i - p):(i - 1))
+          if (all(zi <= zj)) sum1 = sum1 + ym(i)
        end do
        sum2 = sum2 + sum1**2
        sum3(j - p) = abs(sum1/sqrt(dble(n - p)))
@@ -77,15 +71,17 @@ subroutine dltest(n, y, B, p, vals)
   real(dp) :: tem(B), p1, p2
 
   stats = DLtestt(n, y, p)
+  ptest = (sqrt(5.d0) + 1.d0)/(2.d0 * sqrt(5.d0))
+  call rndstart()
   do i = 1,B
      ! Mammen test
-     ptest = (sqrt(5.d0) + 1.d0)/(2.d0 * sqrt(5.d0))
      m = (-(sqrt(5.d0) - 1.d0)/2.d0)
      u = runiform(n)
      where(ptest < u) m = (sqrt(5.d0) + 1.d0)/2.d0
      ys = (y - mean(n,y)) * (m - mean(n,m))
      statmat(i,:) = DLtestt(n, ys, p)
   end do
+  call rndend()
   tem = 0.d0
   where(abs(statmat(:,1)) > abs(Stats(1))) tem = 1.d0
   p1 = mean(B, tem)

@@ -287,7 +287,7 @@
       }
     }
   }
-  if (is.sim && model == "BARC" && is.null(object$part1$u0)) {
+  if (is.sim && model %in% .current.models("chaotic") && is.null(object$part1$u0)) {
     .stop.with.message(" 'u0' is missing with no default")
   }
   if (!has.nu) object$part2 <- NULL
@@ -406,7 +406,7 @@
       model = model, object = coefs.configs$fixed.lags, type = "fixed.values"
     )
   }
-  if (type == "extract" && model == "BARC") {
+  if (type == "extract" && model %in% .current.models("chaotic")) {
     if (is.null(coefs$part1$u0) && is.null(fixed.values$part1$u0)) {
       .stop.with.message(" 'u0' is missing with no default")
     }
@@ -531,7 +531,7 @@
 
   # if the model is not time varying the orders in part 2 must be zero.
   if (!endsWith(model, "V")) or[2, ] <- 0L
-  if (model == "BARC") or[, "inf"] <- 0L
+  if (model %in% .current.models("chaotic")) or[, "inf"] <- 0L
 
   # convert xregar
   xregar <- coefs.configs$xregar
@@ -682,8 +682,8 @@
     cf.default <- .update.cf.default(cf.default, temp$configs, keys = c("g11", "g12"))
   }
 
-  # only BARC has link h
-  if (model == "BARC") {
+  # only chaotic models have link h
+  if (model %in% .current.models("chaotic")) {
     if (!is.null(link[["h"]])) lk.default[["h"]] <- link[["h"]]
     cf.default <- .update.cf.default(cf.default, configs, keys = "h")
   }
@@ -892,7 +892,7 @@
     link = link$configs.linkg$power, is.config = TRUE
   )
 
-  if (model == "BARC") {
+  if (model %in% .current.models("chaotic")) {
     linkg[["h"]] <- link$linkh
     a <- link$configs.linkh[["ctt"]]
     if (!is.null(a)) link$configs.linkg$ctt[["h"]] <- a

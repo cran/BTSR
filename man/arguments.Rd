@@ -257,6 +257,11 @@ the end of the string indicates that \eqn{\nu} is time-varying.
 |              |        | UWREGV     | UWARMAV | UWARFIMAV | UWARTFIMAV |         |
 +--------------+--------+------------+---------+-----------+------------+---------+
 }\if{html}{\out{</div>}}
+
+The \code{BARC} model is available through the generic functions \link{btsr.sim},
+\link{btsr.extract} and \link{btsr.fit} (e.g. \code{btsr.sim(model = "BARC", ...)}).
+\code{BARC.sim}, \code{BARC.extract} and \code{BARC.fit} remain available for backward
+compatibility (see \link{BARC.functions}).
 }
 
 \section{Default values}{
@@ -520,7 +525,11 @@ d = TRUE (for fitting)
 \strong{Chaotic models}
 \itemize{
 \item BARC model \insertCite{pumi2021}{BTSR}: set \code{model = "BARC"} and
-\code{error.scale = 1}.
+\code{error.scale = 1}. Available through \link{btsr.sim}, \link{btsr.extract} and
+\link{btsr.fit} (e.g. \code{btsr.sim(model = "BARC", ...)}); see also
+\link{BARC.functions} for the model arguments (\code{map}, \code{theta}, \code{u0},
+\code{linkh}, ...) and the Section \link[=arguments.link]{Link defaults} for the
+default \code{linkg} used by BARC.
 }
 }
 
@@ -733,7 +742,7 @@ Available choices are
   \theta\dfrac{(u - \theta)}{(1 - \theta)}I(u \ge \theta)}
 
 \item \code{map = 3} (logistic map), \eqn{ 0 \le \theta \le 4},
-\deqn{T(u) = \theta(1-\theta)}
+\deqn{T(u) = \theta u(1-u)}
 
 \item \code{map = 4} (Manneville-Pomeau map), \eqn{0 < \theta < 1}
 \deqn{T(u) = (u + u^{1+\theta})(\text{mod } 1)}
@@ -848,6 +857,27 @@ Finally, \verb{g23 = "polynomial}, with \eqn{a = 1} and \eqn{b = 2} (set in
 models (except iid samples).
 
 \item Tempered models have the same defaults as non-tempered ones.
+
+\item BARC model (see \link{arguments.model}):\cr
+the default for \code{g11}/\code{g12} depends on whether the model reduces to its
+"pure" form, i.e. \eqn{\alpha = 0} (or missing, which is treated as
+zero), no regressors (\code{beta}) and no AR term (\code{phi}):
+\itemize{
+\item \strong{Pure} (\eqn{\alpha = 0}, no \code{beta}, no \code{phi}): \code{linkg = "linear"}. In this case \eqn{\eta_{1t}} reduces to the (bounded) chaotic
+term \eqn{h(T^{t-1}(U_0))}, so the identity link is safe and matches
+BARC's historical default.
+
+\item \strong{Not pure} (\eqn{\alpha \neq 0}, and/or \code{beta} and/or \code{phi}
+present): \code{linkg = "logit"} (matching \code{BARFIMA}). A non-zero \code{alpha}
+alone is enough to leave the pure case, because the chaotic term always
+stays within a fixed range and a non-zero \code{alpha} simply shifts that
+whole range - possibly entirely outside the domain of \eqn{Y_t} - rather
+than only occasionally crossing the boundary.
+}
+This only changes the \strong{default}: a \code{linkg} value provided
+explicitly by the user is validated against the distribution's domain
+(rejected if incompatible) and otherwise used as given, in both the
+pure and the non-pure case.
 }
 
 \code{configs.linkg} if provided, it must be provided as a list with optional

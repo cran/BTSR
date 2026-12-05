@@ -59,9 +59,10 @@ get.defaults <- function(fun) {
     endsWith(fun, ".fit")
   )
 
-  # If it is one of those methods AND not BARC AND not btsr generic,
+  # If it is one of those methods AND not a chaotic model AND not btsr generic,
   # we may want to inherit defaults from BARFIMA equivalent.
-  if (any(check) & !startsWith(fun, "BARC") & !startsWith(fun, "btsr")) {
+  is.chaotic.fun <- any(startsWith(fun, .current.models("chaotic")))
+  if (any(check) & !is.chaotic.fun & !startsWith(fun, "btsr")) {
     # Detect V versions: *V.sim, *V.extract, *V.fit
     check2 <- c(
       endsWith(fun, "V.sim"),
@@ -70,9 +71,8 @@ get.defaults <- function(fun) {
     )
 
     # Logic:
-    # If current function is not BARFIMA itself,
-    # OR it is BARFIMAV variant,
-    # then use BARFIMA counterpart as reference template.
+    # If current function is not BARFIMA itself, OR it is BARFIMAV variant, then
+    # use BARFIMA counterpart as reference template.
     if (!startsWith(fun, "BARFIMA") || any(check2)) {
       # Which suffix matched? (1=sim, 2=extract, 3=fit)
       w <- which(check)
@@ -230,7 +230,7 @@ get.defaults <- function(fun) {
   # Flags for object type
   is.sim <- type == "sim" # simulation output
   is.fit <- type == "fit" # fitted model output
-  is.barc <- model == "BARC" # special chaotic model
+  is.barc <- model %in% .current.models("chaotic") # any chaotic model
 
   # Update selected configuration values using values returned by Fortran
   # lconfig = link configs
@@ -471,7 +471,7 @@ get.defaults <- function(fun) {
   obj <- obj[nms]
   obj[names(temp)] <- temp
 
-  is.barc <- obj$model == "BARC"
+  is.barc <- obj$model %in% .current.models("chaotic")
 
   # update gy
   if (!is.matrix(obj$gyt)) {
@@ -543,7 +543,7 @@ get.defaults <- function(fun) {
 .get.model.configs <- function(model, mc, type) {
   is.sim <- type == "sim"
   is.fit <- type == "fit"
-  is.barc <- model == "BARC"
+  is.barc <- model %in% .current.models("chaotic")
 
   # Get default values and codes to pass to FORTRAN
   #  - model code,
@@ -676,14 +676,45 @@ get.defaults <- function(fun) {
   #  - Validates user-provided links against the mathematical domain.
   #  - Sets default link functions for missing ones based on the model.
   #  - Converts link names into integer codes recognized by FORTRAN.
-  if (model == "BARC") {
-    allow.any <- c(TRUE, TRUE)
+  # Last revision: September, 2026
+  #  - for chaotic models, allow.any[1] is no longer unconditionally TRUE,
+  #    and now uses the "pure BARC" criterion below (nreg = p = 0 AND
+  #    alpha = 0): eta(t) = alpha + h(T^(t-1)(u0)). With alpha = 0, eta
+  #    stays exactly in the (bounded) range of h(T^(t-1)(u0)), so an
+  #    arbitrary link (e.g. the "linear" default) is fine, same reasoning
+  #    as the iid case below. Unlike xreg/AR, a nonzero alpha does not
+  #    make eta grow unboundedly - but since the chaotic transformation
+  #    always keeps h(T(u0)) inside a fixed range, a nonzero alpha simply
+  #    SHIFTS that whole range, and can push it entirely outside the
+  #    distribution's domain: not a rare, easily-clipped edge case near
+  #    the boundary, but every single observation permanently clipped -
+  #    so it is treated the same as xreg/AR and the domain check is
+  #    enforced whenever alpha != 0, same as for the non-chaotic models
+  #    below. part 2 ("nu") is left as TRUE: it is never checked anyway,
+  #    since chaotic models never have a "V" (time-varying nu) variant.
+  if (model %in% .current.models("chaotic")) {
+    alpha.val <- coefs.configs$fixed.values$part1$alpha
+    if (is.null(alpha.val)) alpha.val <- coefs.configs$coefs$part1$alpha
+    is.alpha.zero <- is.null(alpha.val) || isTRUE(all(alpha.val == 0))
+    is.pure.barc <- is.alpha.zero && out$order[1, "nreg"] == 0 && out$order[1, "p"] == 0
+    allow.any <- c(is.pure.barc, TRUE)
   } else {
     allow.any <- apply(
       cbind(out$order[, c("nreg", "p", "q")], as.integer(out$fitd)),
       1,
       function(x) sum(x) == 0
     )
+  }
+
+  # For BARC, the DEFAULT g11/g12 link (not a user-provided one) uses the
+  # same "pure BARC" criterion (is.pure.barc) computed above:
+  #  - pure (alpha = 0, nreg = 0, p = 0): keep the identity ("linear")
+  #    default, matching BARC's historical default.
+  #  - not pure (alpha != 0, or beta and/or phi present): switch default
+  #    to "logit" (matching BARFIMA).
+  # A link explicitly provided by the user is left untouched.
+  if (model %in% .current.models("chaotic") && !is.pure.barc) {
+    out$linkg[c("g11", "g12")] <- "logit"
   }
 
   temp <- .check.link(
@@ -801,17 +832,17 @@ get.defaults <- function(fun) {
 
   # final check to make sure that nu > 0.
   # if the model has nu and it is not time varying, alpha must be positive.
-  if (is.fit){ 
+  if (is.fit){
     has.nu <- !(.get.base.model(model) %in% .current.models("nonu"))
-    if(has.nu && !endsWith(model, "V")){    
+    if(has.nu && !endsWith(model, "V")){
       nu <- c(coefs.configs$coefs$part2$alpha, coefs.configs$fixed.values$part2$alpha)
       if(!(any(nu > 0))) {
         .stop.with.message(" 'nu' is missing with no default")
       }
     }
   }
-    
-    
+
+
   # organizing the values to be passed to FORTRAN
   temp <- .convert.coefs(
     model = model, order = out$order, is.sim = is.sim,
@@ -910,8 +941,8 @@ get.defaults <- function(fun) {
 #' @keywords internal
 #' @noRd
 .get.base.model <- function(model) {
-  # if model = BARC nothing to be done
-  if (model == "BARC") {
+  # if model is a chaotic model (BARC) nothing to be done
+  if (model %in% .current.models("chaotic")) {
     return(model)
   }
 
@@ -954,7 +985,7 @@ get.defaults <- function(fun) {
 #' @keywords internal
 #' @noRd
 .get.model.type <- function(model) {
-  if (model == "BARC") {
+  if (model %in% .current.models("chaotic")) {
     return("ARMA")
   }
 
@@ -994,8 +1025,8 @@ get.defaults <- function(fun) {
 #' @keywords internal
 #' @noRd
 .get.dist.name <- function(model) {
-  if (model == "BARC") {
-    return("BETA")
+  if (model %in% .current.models("chaotic")) {
+    return(.btsr.models[.btsr.models[, "Chaotic"] == model, "i.i.d."])
   }
 
   MODEL <- startsWith(
@@ -1026,7 +1057,7 @@ get.defaults <- function(fun) {
 .get.model.settings <- function(model) {
   # check if is iid before conversion
   is.iid <- model %in% .current.models("iid")
-  is.barc <- model == "BARC"
+  is.barc <- model %in% .current.models("chaotic")
   endsV <- endsWith(model, "V")
 
   # BARC models do not have d

@@ -12,6 +12,11 @@
 #' [btsr-package] for more details on the general structure. See also
 #' \sQuote{Details} below.
 #'
+#' \strong{Deprecated:} `BARC.sim`, `BARC.extract` and `BARC.fit` are kept
+#' only for backward compatibility. Use `btsr.sim(model = "BARC", ...)`,
+#' `btsr.extract(model = "BARC", ...)` and `btsr.fit(model = "BARC", ...)`
+#' instead.
+#'
 #' @param n a strictly positive integer. The sample size of `yt` (after
 #'   burn-in). Default is `n = 1`.
 #'
@@ -148,7 +153,10 @@
 #'   be used in the model.  See the Section \sQuote{The BTSR structure} in
 #'   [btsr-package] for details and [link.btsr] for valid links. If only one
 #'   value is provided, the same link is used for \eqn{\mu_t} and for \eqn{Y_t}
-#'   in the AR part of the model.  Default is `linkg = "linear"`.
+#'   in the AR part of the model.  Default is `linkg = NULL`, in which case the
+#'   link is chosen internally: `"linear"` if the model has neither regressors
+#'   (`beta`) nor an AR term (`phi`), or a link compatible with the domain of
+#'   \eqn{Y_t} (e.g. `"logit"` for the beta distribution) otherwise.
 #'
 #' @param configs.linkg a list with two elements, `ctt` and `power`, which
 #'   define the constant \eqn{a} and the exponent \eqn{b} in the link function
@@ -449,16 +457,18 @@ BARC.sim <- function(
     n = 1, burn = 0, y.start = NULL,
     xreg = NULL, xreg.start = NULL, xregar = TRUE,
     coefs = NULL, map = 4, error.scale = 0,
-    linkg = "linear", configs.linkg = NULL,
+    linkg = NULL, configs.linkg = NULL,
     linkh = "linear", configs.linkh = list(ctt = 1, power = 1),
     complete = FALSE, debug = FALSE) {
-  invisible(btsr.sim(
+  args <- list(
     model = "BARC",
     n = n, burn = burn, xreg = xreg, map = map, coefs = coefs, y.start = y.start,
     xreg.start = xreg.start, xregar = xregar, error.scale = error.scale,
     linkg = linkg, configs.linkg = configs.linkg, linkh = linkh,
     configs.linkh = configs.linkh, complete = complete, debug = debug
-  ))
+  )
+  .deprecated("sim")
+  invisible(do.call(btsr.sim, args))
 }
 
 
@@ -470,10 +480,10 @@ BARC.extract <- function(
     xnew = NULL, xregar = TRUE, nnew = 0, p = NULL,
     coefs = NULL, lags = NULL, fixed.values = NULL, fixed.lags = NULL,
     error.scale = 0, map = 4,
-    linkg = "linear", configs.linkg = NULL,
+    linkg = NULL, configs.linkg = NULL,
     linkh = "linear", configs.linkh = list(ctt = 1, power = 1),
     llk = TRUE, sco = FALSE, info = FALSE, debug = FALSE) {
-  invisible(btsr.extract(
+  args <- list(
     model = "BARC",
     yt = yt, xreg = xreg, nnew = nnew, xnew = xnew, p = p, coefs = coefs,
     lags = lags, fixed.values = fixed.values, fixed.lags = fixed.lags,
@@ -481,7 +491,9 @@ BARC.extract <- function(
     error.scale = error.scale, map = map, linkg = linkg,
     configs.linkg = configs.linkg, linkh = linkh, configs.linkh = configs.linkh,
     llk = llk, sco = sco, info = info, debug = debug
-  ))
+  )
+  .deprecated("extract")
+  invisible(do.call(btsr.extract, args))
 }
 
 #' @rdname BARC.functions
@@ -492,18 +504,23 @@ BARC.fit <- function(
     xnew = NULL, nnew = 0, p = NULL, ignore.start = FALSE,
     start = NULL, lags = NULL, fixed.values = NULL, fixed.lags = NULL,
     lower = NULL, upper = NULL, map = 4, error.scale = 0,
-    linkg = "linear", configs.linkg = NULL,
+    linkg = NULL, configs.linkg = NULL,
     linkh = "linear", configs.linkh = list(ctt = 1, power = 1),
     sco = FALSE, info = FALSE, control = NULL, report = TRUE, debug = FALSE, ...) {
-  invisible(btsr.fit(
-    model = "BARC",
-    yt = yt, xreg = xreg, nnew = nnew, xnew = xnew, p = p, d = FALSE,
-    m = 0, inf = 0, start = start, ignore.start = ignore.start,
-    lags = lags, fixed.values = fixed.values, fixed.lags = fixed.lags,
-    lower = lower, upper = upper, y.start = y.start, xreg.start = xreg.start,
-    xregar = xregar, error.scale = error.scale, map = map, linkg = linkg,
-    configs.linkg = configs.linkg, linkh = linkh, configs.linkh = configs.linkh,
-    llk = 1, sco = sco, info = info, extra = FALSE, control = control,
-    report = report, debug = debug, ...
-  ))
+  args <- c(
+    list(
+      model = "BARC",
+      yt = yt, xreg = xreg, nnew = nnew, xnew = xnew, p = p, d = FALSE,
+      m = 0, inf = 0, start = start, ignore.start = ignore.start,
+      lags = lags, fixed.values = fixed.values, fixed.lags = fixed.lags,
+      lower = lower, upper = upper, y.start = y.start, xreg.start = xreg.start,
+      xregar = xregar, error.scale = error.scale, map = map, linkg = linkg,
+      configs.linkg = configs.linkg, linkh = linkh, configs.linkh = configs.linkh,
+      llk = 1, sco = sco, info = info, extra = FALSE, control = control,
+      report = report, debug = debug
+    ),
+    list(...)
+  )
+  .deprecated("fit")
+  invisible(do.call(btsr.fit, args))
 }

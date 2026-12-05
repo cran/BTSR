@@ -1,10 +1,31 @@
-module barc
+!---------------------------------------------------------------------------------------
+!
+!   CHAOTIC MODEL ENGINE (BARC)
+!
+!---------------------------------------------------------------------------------------
+! Implemented by Taiane S. Prass - PPGEst / UFRGS
+!
+! This file implements the chaotic-map model engine in a single module,
+! "chaotic": it holds the chaotic map recursion, link handling,
+! log-likelihood machinery, and get_model_chaotic, used by the top-level
+! subroutines below (simchaotic, extractchaotic, optimchaotic,
+! predictchaotic) via the shared distribution framework (01_distrib.f90).
+!
+! Last revision: September, 2026
+!  - consolidated the chaotic-model routines into module "chaotic"
+!    (set_link_chaotic, start_par_chaotic, mu_calc_chaotic,
+!    mu_forecast_chaotic, return_model_chaotic, U_chaotic_numeric,
+!    K_chaotic_numeric, loglik_chaotic, loglik_chaotic_nelder,
+!    get_model_chaotic) and top-level subroutines simchaotic,
+!    extractchaotic, optimchaotic, and predictchaotic.
+!---------------------------------------------------------------------------------------
+module chaotic
   use base
   implicit none
 
 contains
 
-  subroutine set_link_barc(link, lconfig, argsL)
+  subroutine set_link_chaotic(link, lconfig, argsL)
     !---------------------------------------------------------------------------
     ! Initializes the arguments in the link
     !---------------------------------------------------------------------------
@@ -41,7 +62,7 @@ contains
        argsL(3)%upper =  Infinity
     end if
     return
-  end subroutine set_link_barc
+  end subroutine set_link_chaotic
 
   function map_T(x, r, theta, mtype) result(Tx)
     implicit none
@@ -81,7 +102,7 @@ contains
 
   end function map_T
 
-  subroutine start_par_barc(par, model)
+  subroutine start_par_chaotic(par, model)
     !--------------------------------------------------------
     !
     !             Parameter Initialization
@@ -120,9 +141,9 @@ contains
     if (n2 >= n1) model%pt(2)%alpha%cf = par(n1:n2)
 
     return
-  end subroutine start_par_barc
+  end subroutine start_par_chaotic
 
-  subroutine mu_calc_barc(model)
+  subroutine mu_calc_chaotic(model)
     !------------------------------------------------------------------------
     !
     ! Recurrence for mu(t). Here nu(t) is fixed
@@ -180,12 +201,12 @@ contains
     model%cts(2)%w = model%pt(2)%alpha%cf(1)
 
     return
-  end subroutine mu_calc_barc
+  end subroutine mu_calc_chaotic
 
-  subroutine mu_forecast_barc(model, nnew, xhat, forecast)
+  subroutine mu_forecast_chaotic(model, nnew, xhat, forecast)
     !--------------------------------------------------------
     !
-    !   Forecast for a BARC model
+    !   Forecast for a chaotic model (BARC)
     !
     !---------------------------------------------------------
     implicit none
@@ -242,21 +263,173 @@ contains
     end do
     That = Ts(1:nnew)
     return
-  end subroutine mu_forecast_barc
+  end subroutine mu_forecast_chaotic
 
-  subroutine get_model_barc(model, n, order, y, gy, xreg, ystart, xstart, &
-       link, lconfig, map, npar, par, xregar,  nfix, alpha, flagsb, fvbeta, &
-       flagsar, fvar, flagst, fvtheta, u0, extras, full, ierr)
+  subroutine return_model_chaotic(model, ts)
+    implicit none
+    type(argsModel), intent(in) :: model
+    real(dp), intent(out) :: ts(model%n, 4)
+
+    ts(:,1) = model%cts(1)%w
+    ts(:,2) = model%cts(1)%eta
+    ts(:,3) = model%cts(1)%et(1:model%n)
+    ts(:,4) = model%cts(1)%orbit
+    return
+  end subroutine return_model_chaotic
+
+  subroutine U_chaotic_numeric(model, npar, par, U)
+    implicit none
+    type(argsModel), intent(inout) :: model
+    integer,  intent(in)  :: npar
+    real(dp), intent(in)  :: par(npar)
+    real(dp), intent(out) :: U(npar)
+    integer :: i
+    real(dp), parameter :: eps = 1.d-4
+    real(dp) :: par1(npar), par2(npar), f1, f2
+
+    ! Score vector - numerical derivative
+    U(:) = 0.d0
+    do i = 1, npar
+       par1 = par
+       par2 = par
+       par1(i) = par1(i) + eps
+       par2(i) = par2(i) - eps
+       call start_par_chaotic(par1, model)
+       call mu_calc_chaotic(model)
+       f1 = model%argsD%llk_dist(model%m, model%n, model%y, model%cts(1)%w, model%cts(2)%w)
+       call start_par_chaotic(par2, model)
+       call mu_calc_chaotic(model)
+       f2 = model%argsD%llk_dist(model%m, model%n, model%y, model%cts(1)%w, model%cts(2)%w)
+       U(i) = (f1 - f2) / (2. * eps)
+    end do
+
+    ! Restoring parameters
+    call start_par_chaotic(par, model)
+    return
+  end subroutine U_chaotic_numeric
+
+  subroutine K_chaotic_numeric(model, npar, par, K)
+    implicit none
+    type(argsModel), intent(inout) :: model
+    integer,  intent(in)  :: npar
+    real(dp), intent(in)  :: par(npar)
+    real(dp), intent(out) :: K(npar, npar)
+    real(dp), parameter   :: eps = 1.d-4
+    real(dp) :: np1(npar), np2(npar), np3(npar), np4(npar), h1, h2, h3, h4
+    integer  :: i, j
+
+
+    ! Numerical Information matrix
+    do i = 1, npar
+       do j = 1, i
+          np1 = par; np2 = par; np3 = par; np4 = par
+          np1(i) = np1(i) + eps; np1(j) = np1(j) + eps
+          np2(i) = np2(i) + eps; np2(j) = np2(j) - eps
+          np3(i) = np3(i) - eps; np3(j) = np3(j) + eps
+          np4(i) = np4(i) - eps; np4(j) = np4(j) - eps
+          call start_par_chaotic(np1, model)
+          call mu_calc_chaotic(model)
+          h1 = model%argsD%llk_dist(model%m, model%n, model%y, model%cts(1)%w, model%cts(2)%w)
+          call start_par_chaotic(np2, model)
+          call mu_calc_chaotic(model)
+          h2 = model%argsD%llk_dist(model%m, model%n, model%y, model%cts(1)%w, model%cts(2)%w)
+          call start_par_chaotic(np3, model)
+          call mu_calc_chaotic(model)
+          h3 = model%argsD%llk_dist(model%m, model%n, model%y, model%cts(1)%w, model%cts(2)%w)
+          call start_par_chaotic(np4, model)
+          call mu_calc_chaotic(model)
+          h4 = model%argsD%llk_dist(model%m, model%n, model%y, model%cts(1)%w, model%cts(2)%w)
+          K(i, j) = (h1  - h2 - h3  + h4 ) / (4. * eps * eps)
+          K(j, i) = K(i, j)
+       end do
+    end do
+    ! Information is -Hess.
+    K =  -K
+
+    ! Restoring parameters
+    call start_par_chaotic(par, model)
+    return
+  end subroutine K_chaotic_numeric
+
+
+  subroutine loglik_chaotic(loglik, model, npar, par, sll, U)
+    !------------------------------------------------------------------
+    !
+    !   Log - likelihood: chaotic model (BARC)
+    !
+    !------------------------------------------------------------------
+    implicit none
+    class(optimFunc), intent(inout) :: loglik
+    type(argsModel), intent(inout)  :: model
+    integer,  intent(in)  :: npar
+    real(dp), intent(in)  :: par(npar)
+    real(dp), intent(out) :: sll, U(npar)
+
+    loglik%dummy = .true.
+
+    ! Initializing parameters
+    call start_par_chaotic(par, model)
+
+    U = 0.d0
+    if (model%sco == 1) then
+       ! Score vector
+       !  here we use a different order of calculation because of the
+       !  numerical derivative
+       call U_chaotic_numeric(model, npar, par, U)
+       U =  - U
+    end if
+
+    ! Calculating recursions that do not depend on the distribution
+    call mu_calc_chaotic(model)
+
+    ! log - likelihood
+    sll = model%argsD%llk_dist(model%m, model%n, model%y, model%cts(1)%w, model%cts(2)%w)
+    sll =  -sll
+    if (sll <  - Huge(1.d0)) sll =  - Huge(1.d0)
+    if (sll > Huge(1.d0)) sll = Huge(1.d0)
+
+    return
+  end subroutine loglik_chaotic
+
+  subroutine loglik_chaotic_nelder(loglik, model, npar, par, sll)
+    !------------------------------------------------------------------
+    !
+    !   Subroutine to be used in Nelder-Mead optimization subroutine
+    !
+    !------------------------------------------------------------------
+    implicit none
+    class(optimFunc), intent(inout)   :: loglik
+    type(argsModel), intent(inout) :: model
+    integer,  intent(in)  :: npar
+    real(dp), intent(in)  :: par(npar)
+    real(dp), intent(out) :: sll
+    real(dp) :: par_aux(npar), U(npar)
+
+    ! Back to original scale
+    par_aux = par
+    call  transform_par(par_aux, npar, model%bounds, .true.)
+
+    model%llk = 1
+    model%sco = 0
+    call loglik_chaotic(loglik, model, npar, par_aux, sll, U)
+
+    return
+  end subroutine loglik_chaotic_nelder
+
+  subroutine get_model_chaotic(model, n, order, y, gy, xreg, ystart, xstart, &
+       link, lconfig, map, code, npar, par, xregar, nfix, alpha, flagsb, fvbeta, &
+       flagsar, fvar, flagst, fvtheta, u0, np, pdist, extras, full, ierr)
     !-----------------------------------------------------------------------------------------
     !
-    !  Subrotuine used to pass the values enter in the main program to the user defined
-    !  variable that will be passed to the  generic subroutines
+    !  Sets up the model for a chaotic model (BARC).
+    !  Accepts a distribution code and a vector of distribution parameters
+    !  (pdist); BARC uses code = 1.
     !
     !-----------------------------------------------------------------------------------------
     implicit none
     type(argsModel), intent(inout) :: model
     integer,  intent(in)    :: order(2, 4), nfix(2, 5)
-    integer,  intent(in)    :: n, link(9), map
+    integer,  intent(in)    :: n, link(9), map, code, np
     integer,  intent(in)    :: npar(2), xregar(2), extras(4)
     integer,  intent(in)    :: flagsb(2, maxval([1, nfix(:, 2)]))
     integer,  intent(in)    :: flagsar(2, maxval([1, nfix(:, 3)]))
@@ -265,7 +438,7 @@ contains
     real(dp), intent(in)    :: y(n), ystart, u0
     real(dp), intent(in)    :: xstart(2, maxval([1, order(:, 1)]))
     real(dp), intent(in)    :: xreg(n, max(1, order(1, 1)))
-    real(dp), intent(in)    :: par(sum(npar)), alpha(2)
+    real(dp), intent(in)    :: par(sum(npar)), alpha(2), pdist(np)
     real(dp), intent(in)    :: fvbeta(2, maxval([1, nfix(:, 2)]))
     real(dp), intent(in)    :: fvar(2, maxval([1, nfix(:, 3)]))
     real(dp), intent(in)    :: fvtheta(2, maxval([1, nfix(:, 4)]))
@@ -277,7 +450,15 @@ contains
     integer :: nfixx(2, 6), oorder(2, 4)
 
     if(full) then
-       call model%argsD%init(current_models(1))  ! Set the model
+       call model%argsD%init(current_models(code))
+
+       model%argsD%lower = pdist(np - 1)
+       model%argsD%upper = pdist(np)
+       if (np > 2) then
+          model%argsD%par = pdist(1)
+       else
+          model%argsD%par = 0.d0
+       end if
     end if
 
     oorder = order
@@ -310,175 +491,26 @@ contains
     if (model%pt(1)%npar > 0) model%pt(1)%skip = 0
 
     !  Setting the parameter's fixed values
-    call start_par_barc(par, model)
+    call start_par_chaotic(par, model)
 
-    ! for now, skipp allocating score-vector, information matrix and related matrices
+    ! for now, skip allocating score-vector, information matrix and related matrices
     return
-  end subroutine get_model_barc
+  end subroutine get_model_chaotic
+
+end module chaotic
 
 
-  subroutine return_model_barc(model, ts)
-    implicit none
-    type(argsModel), intent(in) :: model
-    real(dp), intent(out) :: ts(model%n, 4)
-
-    ts(:,1) = model%cts(1)%w
-    ts(:,2) = model%cts(1)%eta
-    ts(:,3) = model%cts(1)%et(1:model%n)
-    ts(:,4) = model%cts(1)%orbit
-    return
-  end subroutine return_model_barc
-
-  subroutine U_barc_numeric(model, npar, par, U)
-    implicit none
-    type(argsModel), intent(inout) :: model
-    integer,  intent(in)  :: npar
-    real(dp), intent(in)  :: par(npar)
-    real(dp), intent(out) :: U(npar)
-    integer :: i
-    real(dp), parameter :: eps = 1.d-4
-    real(dp) :: par1(npar), par2(npar), f1, f2
-
-    ! Score vector - numerical derivative
-    U(:) = 0.d0
-    do i = 1, npar
-       par1 = par
-       par2 = par
-       par1(i) = par1(i) + eps
-       par2(i) = par2(i) - eps
-       call start_par_barc(par1, model)
-       call mu_calc_barc(model)
-       f1 = model%argsD%llk_dist(model%m, model%n, model%y, model%cts(1)%w, model%cts(2)%w)
-       call start_par_barc(par2, model)
-       call mu_calc_barc(model)
-       f2 = model%argsD%llk_dist(model%m, model%n, model%y, model%cts(1)%w, model%cts(2)%w)
-       U(i) = (f1 - f2) / (2. * eps)
-    end do
-
-    ! Restoring parameters
-    call start_par_barc(par, model)
-    return
-  end subroutine U_barc_numeric
-
-  subroutine K_barc_numeric(model, npar, par, K)
-    implicit none
-    type(argsModel), intent(inout) :: model
-    integer,  intent(in)  :: npar
-    real(dp), intent(in)  :: par(npar)
-    real(dp), intent(out) :: K(npar, npar)
-    real(dp), parameter   :: eps = 1.d-4
-    real(dp) :: np1(npar), np2(npar), np3(npar), np4(npar), h1, h2, h3, h4
-    integer  :: i, j
-
-
-    ! Numerical Information matrix
-    do i = 1, npar
-       do j = 1, i
-          np1 = par; np2 = par; np3 = par; np4 = par
-          np1(i) = np1(i) + eps; np1(j) = np1(j) + eps
-          np2(i) = np2(i) + eps; np2(j) = np2(j) - eps
-          np3(i) = np3(i) - eps; np3(j) = np3(j) + eps
-          np4(i) = np4(i) - eps; np4(j) = np4(j) - eps
-          call start_par_barc(np1, model)
-          call mu_calc_barc(model)
-          h1 = model%argsD%llk_dist(model%m, model%n, model%y, model%cts(1)%w, model%cts(2)%w)
-          call start_par_barc(np2, model)
-          call mu_calc_barc(model)
-          h2 = model%argsD%llk_dist(model%m, model%n, model%y, model%cts(1)%w, model%cts(2)%w)
-          call start_par_barc(np3, model)
-          call mu_calc_barc(model)
-          h3 = model%argsD%llk_dist(model%m, model%n, model%y, model%cts(1)%w, model%cts(2)%w)
-          call start_par_barc(np4, model)
-          call mu_calc_barc(model)
-          h4 = model%argsD%llk_dist(model%m, model%n, model%y, model%cts(1)%w, model%cts(2)%w)
-          K(i, j) = (h1  - h2 - h3  + h4 ) / (4. * eps * eps)
-          K(j, i) = K(i, j)
-       end do
-    end do
-    ! Information is -Hess.
-    K =  -K
-
-    ! Restoring parameters
-    call start_par_barc(par, model)
-    return
-  end subroutine K_barc_numeric
-
-
-  subroutine loglik_barc(loglik, model, npar, par, sll, U)
-    !------------------------------------------------------------------
-    !
-    !   Log - likelihood: BARC model
-    !
-    !------------------------------------------------------------------
-    implicit none
-    class(optimFunc), intent(inout) :: loglik
-    type(argsModel), intent(inout)  :: model
-    integer,  intent(in)  :: npar
-    real(dp), intent(in)  :: par(npar)
-    real(dp), intent(out) :: sll, U(npar)
-
-    loglik%dummy = .true.
-
-    ! Initializing parameters
-    call start_par_barc(par, model)
-
-    U = 0.d0
-    if (model%sco == 1) then
-       ! Score vector
-       !  here we use a different order of calculation because of the
-       !  numerical derivative
-       call U_barc_numeric(model, npar, par, U)
-       U =  - U
-    end if
-
-    ! Calculating recursions that do not depend on the distribution
-    call mu_calc_barc(model)
-
-    ! log - likelihood for BARC model
-    sll = model%argsD%llk_dist(model%m, model%n, model%y, model%cts(1)%w, model%cts(2)%w)
-    sll =  -sll
-    if (sll <  - Huge(1.d0)) sll =  - Huge(1.d0)
-    if (sll > Huge(1.d0)) sll = Huge(1.d0)
-
-    return
-  end subroutine loglik_barc
-
-  subroutine loglik_barc_nelder(loglik, model, npar, par, sll)
-    !------------------------------------------------------------------
-    !
-    !   Subroutine to be used in Nelder-Mead optimization subroutine
-    !
-    !------------------------------------------------------------------
-    implicit none
-    class(optimFunc), intent(inout)   :: loglik
-    type(argsModel), intent(inout) :: model
-    integer,  intent(in)  :: npar
-    real(dp), intent(in)  :: par(npar)
-    real(dp), intent(out) :: sll
-    real(dp) :: par_aux(npar), U(npar)
-
-    ! Back to original scale
-    par_aux = par
-    call  transform_par(par_aux, npar, model%bounds, .true.)
-
-    model%llk = 1
-    model%sco = 0
-    call loglik_barc(loglik, model, npar, par_aux, sll, U)
-
-    return
-  end subroutine loglik_barc_nelder
-
-end module barc
-
-subroutine simbarc(length, order, ts, xreg, ystart, xstart, link, lconfig, map, &
-     xregar, alpha, beta, ar, theta, u0,  rev)
-  use barc
+subroutine simchaotic(code, length, order, ts, xreg, ystart, xstart, link, lconfig, map, &
+     np, pdist, xregar, alpha, beta, ar, theta, u0, rev)
+  use base
+  use chaotic, only : set_link_chaotic, map_T
   !---------------------------------------------------------------------
   !
-  !  Simulating a BARC model
+  !  Simulating a chaotic model (BARC uses code = 1).
   !
   !---------------------------------------------------------------------
   implicit none
+  integer  :: code, np
   integer, target  :: length(2), order(3)
   integer, pointer :: n, burn
   integer  :: map, link(4), xregar, rev
@@ -489,6 +521,7 @@ subroutine simbarc(length, order, ts, xreg, ystart, xstart, link, lconfig, map, 
   real(dp) :: lconfig(4, 4)
   real(dp) :: alpha(2), beta(max(1, order(1))), u0
   real(dp) :: ar(max(1, order(2))), theta(max(1, order(3)))
+  real(dp) :: pdist(np)
   real(dp) :: g12y(sum(length)), xb(sum(length))
   integer  ::  t, i, ierr
   integer, pointer :: nreg, p, r
@@ -497,8 +530,16 @@ subroutine simbarc(length, order, ts, xreg, ystart, xstart, link, lconfig, map, 
   real(dp) :: g11ytemp, g12ytemp, xbtemp, nu
   logical  :: xar, upx
 
-  ! Initialize the argsModel object
-  call rdist%init(current_models(1))  ! Set the model
+  ! Initialize the argsDist object
+  call rdist%init(current_models(code))
+
+  rdist%lower = pdist(np - 1)
+  rdist%upper = pdist(np)
+  if (np > 2) then
+     rdist%par = pdist(1)
+  else
+     rdist%par = 0.d0
+  end if
 
   ! revision required
   rev = 1
@@ -518,7 +559,7 @@ subroutine simbarc(length, order, ts, xreg, ystart, xstart, link, lconfig, map, 
   nu = alpha(2)
 
   ! setting the link parameters
-  call set_link_barc(link, lconfig, argsL)
+  call set_link_chaotic(link, lconfig, argsL)
 
   ! check for regressors
   if (nreg == 0) then
@@ -563,7 +604,7 @@ subroutine simbarc(length, order, ts, xreg, ystart, xstart, link, lconfig, map, 
      if(rev > 1) return
      eta(1) = linkfun(mu(1), argsL(1)) ! update eta(t) = g12(mut)
   end if
-  yt(1) = rdist%rdist(2, [mu(1), nu])
+  yt(1) = rdist%rdist(np + 2, [mu(1), nu, pdist])
   g12y(1) = linkfun(yt(1), argsL(2))
   if (argsL(3)%link == 0) then
      error(1) = yt(1) - mu(1)
@@ -608,8 +649,8 @@ subroutine simbarc(length, order, ts, xreg, ystart, xstart, link, lconfig, map, 
         eta(t) = linkfun(mu(t), argsL(1)) ! update eta(t) = g11(mut)
      end if
 
-     ! y(t) ~ beta
-     yt(t) = rdist%rdist(2, [mu(t), nu])
+     ! y(t) ~ the requested distribution
+     yt(t) = rdist%rdist(np + 2, [mu(t), nu, pdist])
      if (yt(t) <= lconfig(2, 1)) then
         yt(t) = lconfig(2, 1) + epsmch
      elseif(yt(t) >= lconfig(2, 2)) then
@@ -631,15 +672,21 @@ subroutine simbarc(length, order, ts, xreg, ystart, xstart, link, lconfig, map, 
 
   rev = 0
   return
-end subroutine simbarc
+end subroutine simchaotic
 
-subroutine extractbarc(length, order, ts, xreg, ystart, xstart, &
-     xnew, forecast, link, lconfig, map, npar, par, xregar, nfix, alpha, &
-     flagsb, beta, flagsar, ar, flagst, theta, u0, extras, sll, U, K, ierr)
-  use barc
+
+subroutine extractchaotic(length, order, ts, xreg, ystart, xstart, &
+     xnew, forecast, link, lconfig, map, code, npar, par, xregar, nfix, alpha, &
+     flagsb, beta, flagsar, ar, flagst, theta, u0, np, pdist, extras, sll, U, K, ierr)
+  use chaotic, only : K_chaotic_numeric, loglik_chaotic, return_model_chaotic, &
+       mu_forecast_chaotic, get_model_chaotic
+  use base
+  !-----------------------------------------------------------------------------------------
+  !  Extracts components from a chaotic model (BARC uses code = 1).
+  !-----------------------------------------------------------------------------------------
   implicit none
   ! time series
-  integer  :: ierr, map
+  integer  :: ierr, map, code, np
   integer  :: length(2), link(9), order(2, 4)
   real(dp) :: lconfig(9, 4)
   real(dp) :: ts(length(1), 7)
@@ -652,7 +699,7 @@ subroutine extractbarc(length, order, ts, xreg, ystart, xstart, &
   integer  :: flagsb(2, maxval([1, nfix(:, 2)]))
   integer  :: flagsar(2, maxval([1, nfix(:, 3)]))
   integer  :: flagst(2, maxval([1, nfix(:, 4)]))
-  real(dp) :: par(sum(npar)), alpha(2), u0
+  real(dp) :: par(sum(npar)), alpha(2), u0, pdist(np)
   real(dp) :: beta(2, maxval([1, nfix(:, 2)]))
   real(dp) :: ar(2, maxval([1, nfix(:, 3)]))
   real(dp) :: theta(2, maxval([1, nfix(:, 4)]))
@@ -666,14 +713,14 @@ subroutine extractbarc(length, order, ts, xreg, ystart, xstart, &
   real(dp) :: Utemp(sum(npar))
 
   ! allocating matrices and vectors and setting variables fixed values
-  call get_model_barc(model, length(1), order, ts(:,1), ts(:,2:3), xreg, ystart, xstart, &
-       link, lconfig, map, npar, par, xregar,  nfix, alpha, flagsb, beta, &
-       flagsar, ar, flagst, theta, u0, extras(1:4), .true., ierr)
+  call get_model_chaotic(model, length(1), order, ts(:,1), ts(:,2:3), xreg, ystart, xstart, &
+       link, lconfig, map, code, npar, par, xregar,  nfix, alpha, flagsb, beta, &
+       flagsar, ar, flagst, theta, u0, np, pdist, extras(1:4), .true., ierr)
 
   ! changed the order because we are using the numerical hessian
   K = 0.d0
   if (extras(4) == 1) then
-     call K_barc_numeric(model, sum(npar), par, K)
+     call K_chaotic_numeric(model, sum(npar), par, K)
   end if
 
   sll = 0.d0
@@ -682,25 +729,31 @@ subroutine extractbarc(length, order, ts, xreg, ystart, xstart, &
   !    mu, eta, Tt
   !     - sll: log - likelihood (if llk = 1)
   !     - U: score vector (if sco = 1)
-  call loglik_barc(loglik, model, sum(npar), par, sll, Utemp)
+  call loglik_chaotic(loglik, model, sum(npar), par, sll, Utemp)
 
-  call return_model_barc(model, ts(:,4:7))
+  call return_model_chaotic(model, ts(:,4:7))
   sll =  -sll
   if (extras(3) == 1) U =  -Utemp
 
   if (length(2) > 0) then
-     call mu_forecast_barc(model, length(2), xnew, forecast)
+     call mu_forecast_chaotic(model, length(2), xnew, forecast)
   end if
   return
-end subroutine extractbarc
+end subroutine extractchaotic
 
-subroutine optimbarc(method, length, order, ts, xreg, ystart, xstart, xnew, forecast, &
-     link, lconfig, map, npar, par, nbd, bounds, xregar, nfix, alpha, flagsb, beta, flagsar, &
-     ar, flagst, theta, u0, extras, sll, U, K, cf1, nc2, cf2, neval, conv)
-  use barc
+
+subroutine optimchaotic(method, length, order, ts, xreg, ystart, xstart, xnew, forecast, &
+     link, lconfig, map, code, npar, par, nbd, bounds, xregar, nfix, alpha, flagsb, beta, &
+     flagsar, ar, flagst, theta, u0, np, pdist, extras, sll, U, K, cf1, nc2, cf2, neval, conv)
+  use chaotic, only : loglik_chaotic, loglik_chaotic_nelder, K_chaotic_numeric, &
+       return_model_chaotic, mu_forecast_chaotic, get_model_chaotic
+  use base
+  !-----------------------------------------------------------------------------------------
+  !  Fits a chaotic model (BARC uses code = 1).
+  !-----------------------------------------------------------------------------------------
   implicit none
   ! time series
-  integer  :: method, length(2), link(9), order(2, 4), map
+  integer  :: method, length(2), link(9), order(2, 4), map, code, np
   real(dp) :: lconfig(9, 4)
   real(dp) :: ts(length(1), 7)
   real(dp) :: xreg(length(1), max(1, order(1, 1)))
@@ -712,15 +765,11 @@ subroutine optimbarc(method, length, order, ts, xreg, ystart, xstart, xnew, fore
   integer  :: flagsb(2, maxval([1, nfix(:, 2)]))
   integer  :: flagsar(2, maxval([1, nfix(:, 3)]))
   integer  :: flagst(2, maxval([1, nfix(:, 4)]))
-  real(dp) :: par(sum(npar)), alpha(2), u0
+  real(dp) :: par(sum(npar)), alpha(2), u0, pdist(np)
   real(dp) :: beta(2, maxval([1, nfix(:, 2)]))
   real(dp) :: ar(2, maxval([1, nfix(:, 3)]))
   real(dp) :: theta(2, maxval([1, nfix(:, 4)]))
   ! optimization
-  !--------------------------------------------
-  ! iprint < 0 = no print
-  ! stopcr = stopping critereon  (1.d-4)
-  !---------------------------------------------
   integer  :: extras(5), nbd(sum(npar))
   integer  :: cf1(2), neval, conv, nc2
   real(dp) :: bounds(sum(npar), 2), cf2(nc2)
@@ -738,53 +787,57 @@ subroutine optimbarc(method, length, order, ts, xreg, ystart, xstart, xnew, fore
      ! L-BFGS-B
      extr = [0, 1, 1, 0]  ! m, llk, sco, info
      cf = [cf1, 1]  ! cf(3) is a multiplier for the size of the score vector
-     loglik%loglik => loglik_barc
+     loglik%loglik => loglik_chaotic
      optim%optim   => optim_lbfgsb
   case(1)
      ! Nelder-Mead
      extr = [0, 1, 0, 0]  ! m, llk, sco, info
      cf = [cf1, 0] ! cf(3) is a multiplier for the size of the score vector
-     loglik%functn => loglik_barc_nelder
+     loglik%functn => loglik_chaotic_nelder
      optim%optim   => optim_nelder
   end select
 
   ! allocating matrices and vectors and setting variables fixed values
-  call get_model_barc(model, length(1), order, ts(:,1), ts(:,2:3), xreg, ystart, xstart, &
-       link, lconfig, map, npar, par, xregar, nfix, alpha, flagsb, beta, &
-       flagsar, ar, flagst, theta, u0, extr, .true., conv)
+  call get_model_chaotic(model, length(1), order, ts(:,1), ts(:,2:3), xreg, ystart, xstart, &
+       link, lconfig, map, code, npar, par, xregar, nfix, alpha, flagsb, beta, &
+       flagsar, ar, flagst, theta, u0, np, pdist, extr, .true., conv)
 
   ! Optimization subroutine
   call optim%optim(loglik, model, sum(npar), par, nbd, bounds, sll, U, cf, nc2, cf2, neval, conv)
 
   K = 0.d0
   if (extras(4) > 0) then
-     call K_barc_numeric(model, sum(npar), par, K)
+     call K_chaotic_numeric(model, sum(npar), par, K)
   end if
 
   ! Reports the final model
   model%sco = extras(3)
-  call loglik_barc(loglik, model, sum(npar), par, sll, Utemp)
+  call loglik_chaotic(loglik, model, sum(npar), par, sll, Utemp)
 
-  call return_model_barc(model, ts(:,4:7))
+  call return_model_chaotic(model, ts(:,4:7))
   sll =  -sll
   U = 0.d0
   if (extras(3) == 1) U =  -Utemp
 
   if (length(2) > 0) then
-     call mu_forecast_barc(model, length(2), xnew, forecast)
+     call mu_forecast_chaotic(model, length(2), xnew, forecast)
   end if
 
   return
-end subroutine optimbarc
+end subroutine optimchaotic
 
-subroutine predictbarc(length, order, ts, xreg, xnew, forecast, link, lconfig,  map, &
+
+subroutine predictchaotic(length, order, ts, xreg, xnew, forecast, link, lconfig, map, &
      npar, par, xregar, nfix, alpha, flagsb, fvbeta, flagsar, fvar, flagst, fvtheta, u0)
-  use barc
+  use chaotic, only : mu_forecast_chaotic, get_model_chaotic
+  use base
   implicit none
   !-----------------------------------------------------------------------------------------
   !
-  !  Subrotuine used for prediction.
-  !  The values of y, g12y, eta, error,
+  !  Predicts a chaotic model (BARC). No distribution information is
+  !  needed for prediction (only link functions and the chaotic map
+  !  recursion); a dummy distribution code/pdist is used internally when
+  !  calling get_model_chaotic (full = .false., so they are not used).
   !
   !-----------------------------------------------------------------------------------------
   integer  :: length(2), link(9), order(2,4), nfix(2,5)
@@ -803,14 +856,16 @@ subroutine predictbarc(length, order, ts, xreg, xnew, forecast, link, lconfig,  
   real(dp) :: fvtheta(2, maxval([1, nfix(:, 4)]))
   type(argsModel) :: model
   real(dp) :: xstart(2, maxval([1, order(:,1)]))
+  real(dp) :: dummy_pdist(1)
   integer :: ierr
 
   xstart = 0.d0     ! dummy
+  dummy_pdist = 0.d0 ! not used: full = .false. below
 
   ! allocating matrices and vectors and setting variables fixed values
-  call get_model_barc(model, length(1), order, ts(:,1), ts(:,2:3), xreg, 0.d0, xstart, &
-       link, lconfig, map, npar, par, xregar, nfix, alpha, flagsb, fvbeta, &
-       flagsar, fvar, flagst, fvtheta, u0, [0,0,0,0], .false., ierr)
+  call get_model_chaotic(model, length(1), order, ts(:,1), ts(:,2:3), xreg, 0.d0, xstart, &
+       link, lconfig, map, 1, npar, par, xregar, nfix, alpha, flagsb, fvbeta, &
+       flagsar, fvar, flagst, fvtheta, u0, 1, dummy_pdist, [0,0,0,0], .false., ierr)
 
   ! setting the values of eta, error and orbit (from 1 to n)
   model%cts(1)%et = ts(:, 4)
@@ -818,7 +873,7 @@ subroutine predictbarc(length, order, ts, xreg, xnew, forecast, link, lconfig,  
   model%cts(1)%orbit = ts(:, 5)
 
   !  predicted values
-  call mu_forecast_barc(model, length(2), xnew, forecast)
+  call mu_forecast_chaotic(model, length(2), xnew, forecast)
 
   return
-end subroutine predictbarc
+end subroutine predictchaotic

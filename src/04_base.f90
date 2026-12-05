@@ -1236,9 +1236,8 @@ contains
     implicit none
     type(argsModel), intent(inout) :: model
     real(dp), intent(in)  :: vc(0:model%pt(2)%inf)
-    real(dp) :: drdeta
     real(dp) :: dgdr(model%n), dgg(model%n)
-    integer  :: j, k, t
+    integer  :: t
 
     ! If any part is fixed, there is no calculation to be done here
     if (product(model%pt%npar) == 0) return

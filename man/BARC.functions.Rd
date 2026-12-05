@@ -9,14 +9,14 @@
 \usage{
 BARC.sim(n = 1, burn = 0, y.start = NULL, xreg = NULL,
   xreg.start = NULL, xregar = TRUE, coefs = NULL, map = 4,
-  error.scale = 0, linkg = "linear", configs.linkg = NULL,
+  error.scale = 0, linkg = NULL, configs.linkg = NULL,
   linkh = "linear", configs.linkh = list(ctt = 1, power = 1),
   complete = FALSE, debug = FALSE)
 
 BARC.extract(yt, y.start = NULL, xreg = NULL, xreg.start = NULL,
   xnew = NULL, xregar = TRUE, nnew = 0, p = NULL, coefs = NULL,
   lags = NULL, fixed.values = NULL, fixed.lags = NULL, error.scale = 0,
-  map = 4, linkg = "linear", configs.linkg = NULL, linkh = "linear",
+  map = 4, linkg = NULL, configs.linkg = NULL, linkh = "linear",
   configs.linkh = list(ctt = 1, power = 1), llk = TRUE, sco = FALSE,
   info = FALSE, debug = FALSE)
 
@@ -24,7 +24,7 @@ BARC.fit(yt, y.start = NULL, xreg = NULL, xreg.start = NULL,
   xregar = TRUE, xnew = NULL, nnew = 0, p = NULL,
   ignore.start = FALSE, start = NULL, lags = NULL, fixed.values = NULL,
   fixed.lags = NULL, lower = NULL, upper = NULL, map = 4,
-  error.scale = 0, linkg = "linear", configs.linkg = NULL,
+  error.scale = 0, linkg = NULL, configs.linkg = NULL,
   linkh = "linear", configs.linkh = list(ctt = 1, power = 1),
   sco = FALSE, info = FALSE, control = NULL, report = TRUE,
   debug = FALSE, ...)
@@ -105,7 +105,10 @@ function. Default is \code{map = 4}. See the Section \link[=arguments.map]{The m
 be used in the model.  See the Section \sQuote{The BTSR structure} in
 \link{btsr-package} for details and \link{link.btsr} for valid links. If only one
 value is provided, the same link is used for \eqn{\mu_t} and for \eqn{Y_t}
-in the AR part of the model.  Default is \code{linkg = "linear"}.}
+in the AR part of the model.  Default is \code{linkg = NULL}, in which case the
+link is chosen internally: \code{"linear"} if the model has neither regressors
+(\code{beta}) nor an AR term (\code{phi}), or a link compatible with the domain of
+\eqn{Y_t} (e.g. \code{"logit"} for the beta distribution) otherwise.}
 
 \item{configs.linkg}{a list with two elements, \code{ctt} and \code{power}, which
 define the constant \eqn{a} and the exponent \eqn{b} in the link function
@@ -339,6 +342,11 @@ of the class \code{barc}. A model with class \code{barc} is a special case of a 
 with class \code{btsr}. See the Section \sQuote{The BTSR structure} in
 \link{btsr-package} for more details on the general structure. See also
 \sQuote{Details} below.
+
+\strong{Deprecated:} \code{BARC.sim}, \code{BARC.extract} and \code{BARC.fit} are kept
+only for backward compatibility. Use \code{btsr.sim(model = "BARC", ...)},
+\code{btsr.extract(model = "BARC", ...)} and \code{btsr.fit(model = "BARC", ...)}
+instead.
 }
 \details{
 \subsection{Sim, Extract and Fit functions}{
@@ -386,7 +394,7 @@ Available choices are
   \theta\dfrac{(u - \theta)}{(1 - \theta)}I(u \ge \theta)}
 
 \item \code{map = 3} (logistic map), \eqn{ 0 \le \theta \le 4},
-\deqn{T(u) = \theta(1-\theta)}
+\deqn{T(u) = \theta u(1-u)}
 
 \item \code{map = 4} (Manneville-Pomeau map), \eqn{0 < \theta < 1}
 \deqn{T(u) = (u + u^{1+\theta})(\text{mod } 1)}

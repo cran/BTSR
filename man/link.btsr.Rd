@@ -14,7 +14,7 @@ Default is \code{link = "linear"}.}
 \value{
 An object of class \code{"link-btsr"}, a list with components
 \item{linkfun}{Link function \verb{function(mu)} \eqn{g(\mu)}}
-\item{linkinv}{Inverse link function \verb{function(eta)} \eqn{g^{-1}(eta)}}
+\item{linkinv}{Inverse link function \verb{function(eta)} \eqn{g^{-1}(\eta)}}
 \item{linkdif}{Derivative \verb{function(mu)} \eqn{d\eta/d\mu}}
 \item{mu.eta}{Derivative \verb{function(eta)} \eqn{d\mu/d\eta}}
 \item{name}{a name to be used for the link}

@@ -62,6 +62,11 @@ the end of the string indicates that \eqn{\nu} is time-varying.
 |              |        | UWREGV     | UWARMAV | UWARFIMAV | UWARTFIMAV |         |
 +--------------+--------+------------+---------+-----------+------------+---------+
 }\if{html}{\out{</div>}}
+
+The \code{BARC} model is available through the generic functions \link{btsr.sim},
+\link{btsr.extract} and \link{btsr.fit} (e.g. \code{btsr.sim(model = "BARC", ...)}).
+\code{BARC.sim}, \code{BARC.extract} and \code{BARC.fit} remain available for backward
+compatibility (see \link{BARC.functions}).
 }
 
 \section{Default values}{
@@ -325,7 +330,11 @@ d = TRUE (for fitting)
 \strong{Chaotic models}
 \itemize{
 \item BARC model \insertCite{pumi2021}{BTSR}: set \code{model = "BARC"} and
-\code{error.scale = 1}.
+\code{error.scale = 1}. Available through \link{btsr.sim}, \link{btsr.extract} and
+\link{btsr.fit} (e.g. \code{btsr.sim(model = "BARC", ...)}); see also
+\link{BARC.functions} for the model arguments (\code{map}, \code{theta}, \code{u0},
+\code{linkh}, ...) and the Section \link[=arguments.link]{Link defaults} for the
+default \code{linkg} used by BARC.
 }
 }
 

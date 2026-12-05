@@ -2,7 +2,7 @@
 % Please edit documentation in R/dlTest.R
 \name{dl.test}
 \alias{dl.test}
-\title{Domingues and Lobato Test for Martingale Difference Hypothesis}
+\title{Dominguez and Lobato Test for Martingale Difference Hypothesis}
 \usage{
 dl.test(y, B = 300, p = 1)
 }
@@ -17,11 +17,11 @@ dl.test(y, B = 300, p = 1)
 A list with the following components:
 \item{Cp}{The Cramer-von Mises test statistic.}
 \item{Kp}{The Kolmogorov-Smirnov test statistic.}
-\item{Cp_pval}{The wild bootstrap p-value for the Cp test.}
-\item{Kp_pval}{The wild bootstrap p-value for the Kp test.}
+\item{Cp.pval}{The wild bootstrap p-value for the Cp test.}
+\item{Kp.pval}{The wild bootstrap p-value for the Kp test.}
 }
 \description{
-Performs the Domingues and Lobato (2003) test for the martingale difference hypothesis.
+Performs the Dominguez and Lobato (2003) test for the martingale difference hypothesis.
 }
 \details{
 The null hypothesis is that the series \code{y} is a martingale difference sequence.

@@ -262,7 +262,7 @@
     xnew <- c(xnew, "xnew2")
     error <- c(error, "error2")
   }
-  if (model == "BARC") {
+  if (model %in% .current.models("chaotic")) {
     fitted <- c("Tt", fitted)
     forecast <- c("Tt", forecast)
   }
@@ -352,10 +352,13 @@
 #' @return An integer representing the FORTRAN code for the model.
 #' @keywords internal
 #' @noRd
+#
+# Last revision: September, 2026
+#  - BARC uses distribution code 1L (beta) via the chaotic FORTRAN engine
 .name.to.code <- function(model) {
   # Here model is the base model
   switch(model,
-    BARC = 0L,
+    BARC = 1L,
     BARFIMA = 1L,
     GARFIMA = 2L,
     KARFIMA = 3L,
@@ -382,7 +385,9 @@
 #' @noRd
 .names.coefs <- function(type) {
   # get the type of model: iid, REG, ARMA
-  if (type %in% c("BARC", "iid", "reg", "arma", "arfima", "all")) {
+  if (type %in% .current.models("chaotic")) {
+    model <- "BARC"
+  } else if (type %in% c("iid", "reg", "arma", "arfima", "all")) {
     model <- type
   } else {
     model <- tolower(.get.model.type(type))
@@ -420,7 +425,11 @@
 #' @keywords internal
 #' @noRd
 .need.update <- function(model) {
-  if (model != "BARC") model <- "arfima"
+  if (model %in% .current.models("chaotic")) {
+    model <- "BARC"
+  } else {
+    model <- "arfima"
+  }
   need <- .names.coefs(type = model)
   scalar <- need %in% .btsr.pars[.btsr.pars$scalar, "name"]
   key <- .btsr.pars[need, "degree"]
@@ -431,6 +440,8 @@
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # Version 1.0.0:
 #  - added this function
+# Last revision: September, 2026
+#  - added the "chaotic" type, listing chaotic models in .btsr.models
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 #' @title Get currently implemented models
 #'
@@ -439,8 +450,8 @@
 #'   regression, ARMA-type).
 #'
 #' @param type A character string specifying the type of models to return.
-#'   Options are `"base"`, `"iid"`, `"reg"`, `"arma"`, and `"nonu"`.
-#'   Default is `"iid"`.
+#'   Options are `"base"`, `"iid"`, `"reg"`, `"arma"`, `"nonu"` and
+#'   `"chaotic"`. Default is `"iid"`.
 #'
 #' @return A character vector of model names.
 #' @keywords internal
@@ -458,7 +469,13 @@
     iid = .btsr.models[w, "i.i.d."], # iid samples
     reg = .btsr.models[w, "Regression"], # regression models
     arma = gsub("(FIMA)$", "", models), # short/long memory models
-    nonu = c("MARFIMA", "ULARFIMA") # one parameter
+    # one parameter distributions (Matsuoka, Unit-Lindley): no "nu"
+    nonu = c("MARFIMA", "ULARFIMA"),
+    # chaotic models
+    chaotic = {
+      cc <- .btsr.models[, "Chaotic"]
+      cc[cc != ""]
+    }
   )
 }
 
@@ -698,8 +715,11 @@
   )
   colnames(lconfig) <- c("lower", "upper", "ctt", "power")
 
+  # is this a chaotic model?
+  is.chaotic <- model %in% .current.models("chaotic")
+
   # for iid models keep the default
-  if (model != "BARC" && !is.iid) {
+  if (!is.chaotic && !is.iid) {
     # update g11 and g12
     linkg[c("g11", "g12")] <-
       switch(model,
@@ -710,7 +730,7 @@
   }
 
   # update g2, g12 and g22 only for time varying nu
-  if (model != "BARC" && endsV) {
+  if (!is.chaotic && endsV) {
     linkg$g2 <- "default"
     linkg[c("g21", "g22")] <-
       switch(model,
@@ -721,7 +741,7 @@
 
   if (linkg$g2 == "default" && model == "GARFIMA") lconfig["g2", "ctt"] <- 0
   if (model == "GARFIMA") lconfig[c("g11", "g12"), "upper"] <- Inf # mu and y
-  if (model == "BARC") {
+  if (is.chaotic) {
     linkg$h <- "polynomial"
     lconfig <- rbind(lconfig, h = c(0, 1, 1, 1)) # h(T(u0))
   }

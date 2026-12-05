@@ -359,21 +359,23 @@
 
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 #
-#                               BARC MODELS
+#                              CHAOTIC MODEL (BARC)
 #
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+# Internal routines calling the chaotic FORTRAN engine (05_chaotic.f90):
+# simchaotic, extractchaotic, optimchaotic, predictchaotic.
+# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # internal function
-# Simulates BARC models
-# Makes the calculations and reports only the relevant variables
+# Simulates chaotic models (BARC)
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-.barc.sim <- function(...) {
+.chaotic.sim <- function(model, ...) {
   mc <- list(...)
 
   # create the configs object
-  configs <- .get.model.configs(model = "BARC", mc = mc, type = "sim")
+  configs <- .get.model.configs(model = model, mc = mc, type = "sim")
 
-  temp <- .Fortran("simbarc",
+  temp <- .Fortran("simchaotic",
+    code = configs$code,
     length = c(n = configs$n, burn = configs$burn),
     order = configs$order[1, c("nreg", "p", "q")],
     ts = cbind(
@@ -389,6 +391,8 @@
     linkg = configs$linkg[c("g11", "g12", "g13", "h")],
     lconfig = configs$lconfig[c("g11", "g12", "g13", "h"), ],
     map = configs$map,
+    np = length(configs$pdist),
+    pdist = configs$pdist,
     xregar = configs$xregar[1],
     alpha = configs$alpha,
     beta = configs$beta[1, ],
@@ -401,7 +405,7 @@
   configs$complete <- ifelse(is.null(mc$complete), FALSE, mc$complete)
   invisible(
     .get.model.output(
-      model = "BARC", obj = temp, type = "sim",
+      model = model, obj = temp, type = "sim",
       configs = configs, debug = mc$debug
     )
   )
@@ -409,18 +413,17 @@
 
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # internal function
-# Extracts components from BARC models
-# Makes the calculations and reports only the relevant variables
+# Extracts components from chaotic models (BARC)
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-.barc.extract <- function(...) {
+.chaotic.extract <- function(model, ...) {
   mc <- list(...)
   mc$inf <- 0
   mc$extra <- FALSE
 
   # create the configs object
-  configs <- .get.model.configs(model = "BARC", mc = mc, type = "extract")
+  configs <- .get.model.configs(model = model, mc = mc, type = "extract")
 
-  temp <- .Fortran("extractbarc",
+  temp <- .Fortran("extractchaotic",
     length = c(n = configs$n, nnew = configs$nnew),
     order = configs$order[, c("nreg", "p", "q", "inf")],
     ts = cbind(
@@ -444,6 +447,7 @@
     link = configs$linkg[c(.current.link.names, "h")],
     lconfig = configs$lconfig[c(.current.link.names, "h"), ],
     map = configs$map,
+    code = configs$code,
     npar = configs$npar,
     coefs = configs$coefs,
     xregar = configs$xregar,
@@ -456,6 +460,8 @@
     flagstheta = configs$theta$flags,
     theta = configs$theta$fvalues,
     u0 = configs$u0$fvalues[1],
+    np = length(configs$pdist),
+    pdist = configs$pdist,
     extras = c(
       m = 0L,
       llk = configs$llk,
@@ -471,7 +477,7 @@
 
   invisible(
     .get.model.output(
-      model = "BARC", obj = temp, type = "extract",
+      model = model, obj = temp, type = "extract",
       configs = configs, debug = mc$debug
     )
   )
@@ -479,10 +485,9 @@
 
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # internal function
-# Fit a BARC model
-# Makes the calculations and reports only the relevant variables
+# Fit a chaotic model (BARC)
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-.barc.fit <- function(...) {
+.chaotic.fit <- function(model, ...) {
   # match the input arguments
   mc <- list(...)
   mc$inf <- 0
@@ -495,11 +500,11 @@
   if (is.null(full.report)) full.report <- report
 
   # create the configs object
-  configs <- .get.model.configs("BARC", mc = mc, type = "fit")
+  configs <- .get.model.configs(model = model, mc = mc, type = "fit")
 
   # call the FORTRAN subroutine
   nd <- as.integer(sum(c(1 + (configs$npar[2] > 0), 1) * configs$npar))
-  temp <- .Fortran("optimbarc",
+  temp <- .Fortran("optimchaotic",
     method = configs$control$method.code,
     length = c(n = configs$n, nnew = configs$nnew),
     order = configs$order[, c("nreg", "p", "q", "inf")],
@@ -524,6 +529,7 @@
     link = configs$linkg[c(.current.link.names, "h")],
     lconfig = configs$lconfig[c(.current.link.names, "h"), ],
     map = configs$map,
+    code = configs$code,
     npar = configs$npar,
     coefs = configs$coefs,
     nbd = configs$nbd,
@@ -538,6 +544,8 @@
     flagstheta = configs$theta$flags,
     theta = configs$theta$fvalues,
     u0 = configs$u0$fvalues[1],
+    np = length(configs$pdist),
+    pdist = configs$pdist,
     extras = c(
       m = 0L,
       llk = configs$llk,
@@ -559,7 +567,7 @@
   )
 
   out <- .get.model.output(
-    model = "BARC", obj = temp, type = "fit",
+    model = model, obj = temp, type = "fit",
     configs = configs, debug = mc$debug
   )
   if (report) print(summary(out, ...))
@@ -568,11 +576,10 @@
 
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # internal function
-# Prediction for BARC models
-# Makes the calculations and reports only the relevant variables
+# Prediction for chaotic models (BARC)
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-.barc.predict <- function(obj, newdata, nnew, debug) {
-  if (!"barc" %in% class(obj)) {
+.chaotic.predict <- function(obj, newdata, nnew, debug) {
+  if (!(obj$model %in% .current.models("chaotic"))) {
     .stop.with.message("The object is not a 'BARC' model")
   }
 
@@ -580,7 +587,7 @@
   object <- .get.predict.configs(obj = obj, newdata = newdata, nnew = nnew)
 
   # call FORTRAN
-  temp <- .Fortran("predictbarc",
+  temp <- .Fortran("predictchaotic",
     length = c(n = object$n, nnew = object$nnew),
     order = object$order[, c("nreg", "p", "q", "inf")],
     ts = cbind(
